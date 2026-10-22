@@ -1,0 +1,27 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Large Benchmark Data & Databases (DO NOT PUSH)
+data/
+spider/
+spider_db/
+spider.zip
+*.sqlite
+*.json
+
+# Execution & Slurm Evaluation Logs
+*.log
+*.err
+*.out
+benchmark_summary_*.txt
+
+# Virtual Environments & IDEs
+.venv/
+env/
+venv/
+.vscode/
+.idea/
