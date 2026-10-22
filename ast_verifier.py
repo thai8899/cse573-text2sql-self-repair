@@ -39,15 +39,19 @@ class ASTVerifier:
             if not parsed_ast:
                 return ["AST_PARSE_FAILURE: Could not parse SQL structure."]
 
-            # Heuristic 1: Extremums ('youngest', 'oldest', 'highest', 'lowest', 'top', 'most') require ORDER BY + LIMIT
-            extremum_keywords = ["youngest", "oldest", "highest", "lowest", "most", "least", "top 1", "maximum age", "minimum age"]
-            if any(kw in nl_lower for kw in extremum_keywords):
+            # Check if query projects aggregate summary calculations (e.g., AVG, SUM)
+            has_summary_agg = bool(parsed_ast.find(exp.Avg)) or bool(parsed_ast.find(exp.Sum))
+            agg_count = len(list(parsed_ast.find_all(exp.AggFunc)))
+
+            # Heuristic 1: Entity extremums ('youngest', 'oldest', 'highest') require ORDER BY + LIMIT 1
+            # (Skip if the query is projecting summary aggregate statistics like AVG or multiple aggregations)
+            extremum_keywords = ["youngest", "oldest", "highest", "lowest", "most", "least", "top 1"]
+            if any(kw in nl_lower for kw in extremum_keywords) and not has_summary_agg and agg_count <= 1:
                 has_limit = bool(parsed_ast.find(exp.Limit))
                 has_order = bool(parsed_ast.find(exp.Order))
-                # Check if model misused MIN()/MAX() in WHERE clause instead of ORDER BY ... LIMIT 1
                 if not (has_limit or has_order):
                     mismatches.append(
-                        "SEMANTIC MISMATCH: Extremum question ('youngest'/'highest') requires 'ORDER BY ... LIMIT 1' rather than scalar filter."
+                        "SEMANTIC MISMATCH: Extremum question targeting an entity requires 'ORDER BY ... LIMIT 1' rather than scalar subquery filtering."
                     )
 
             # Heuristic 2: Disjunctive requests ('either ... or ...') often require UNION
