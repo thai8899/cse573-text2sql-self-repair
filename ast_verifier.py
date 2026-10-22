@@ -1,6 +1,6 @@
 import sqlglot
 from sqlglot import exp
-from typing import Tuple, Dict, Any, List
+from typing import List
 
 class ASTVerifier:
     def __init__(self, dialect: str = "sqlite"):
@@ -27,49 +27,47 @@ class ASTVerifier:
         except Exception:
             return False
 
-    def detect_silent_semantic_mismatch(self, pred_sql: str, gold_sql: str, nl_query: str) -> List[str]:
+    def detect_nl_ast_mismatch(self, pred_sql: str, nl_query: str) -> List[str]:
         """
-        Detects structural mismatches when queries execute with 200 OK but produce incorrect logic.
+        Standalone heuristic check during inference matching NL intent against SQL AST structure.
         """
-        warnings = []
+        mismatches = []
+        nl_lower = nl_query.lower()
+
         try:
-            pred_ast = sqlglot.parse_one(pred_sql, read=self.dialect)
-            gold_ast = sqlglot.parse_one(gold_sql, read=self.dialect)
+            parsed_ast = sqlglot.parse_one(pred_sql, read=self.dialect)
+            if not parsed_ast:
+                return ["AST_PARSE_FAILURE: Could not parse SQL structure."]
 
-            # Check 1: Missing UNION Clause (Disjunctive queries)
-            has_union_gold = bool(gold_ast.find(exp.Union))
-            has_union_pred = bool(pred_ast.find(exp.Union))
-            if has_union_gold and not has_union_pred:
-                warnings.append("MISSING_UNION: Question requires disjunctive set operation (UNION).")
+            # Heuristic 1: Extremums ('youngest', 'oldest', 'highest', 'lowest', 'top', 'most') require ORDER BY + LIMIT
+            extremum_keywords = ["youngest", "oldest", "highest", "lowest", "most", "least", "top 1", "maximum age", "minimum age"]
+            if any(kw in nl_lower for kw in extremum_keywords):
+                has_limit = bool(parsed_ast.find(exp.Limit))
+                has_order = bool(parsed_ast.find(exp.Order))
+                # Check if model misused MIN()/MAX() in WHERE clause instead of ORDER BY ... LIMIT 1
+                if not (has_limit or has_order):
+                    mismatches.append(
+                        "SEMANTIC MISMATCH: Extremum question ('youngest'/'highest') requires 'ORDER BY ... LIMIT 1' rather than scalar filter."
+                    )
 
-            # Check 2: Missing LIMIT / ORDER BY (Extremum queries)
-            has_limit_gold = bool(gold_ast.find(exp.Limit))
-            has_limit_pred = bool(pred_ast.find(exp.Limit))
-            if has_limit_gold and not has_limit_pred:
-                warnings.append("MISSING_LIMIT: Question requires top-N ordering (ORDER BY ... LIMIT).")
+            # Heuristic 2: Disjunctive requests ('either ... or ...') often require UNION
+            if "either" in nl_lower and "or" in nl_lower:
+                has_union = bool(parsed_ast.find(exp.Union))
+                if not has_union:
+                    mismatches.append(
+                        "SEMANTIC MISMATCH: Question with 'either...or' condition typically requires a UNION operation to combine result sets."
+                    )
 
-            # Check 3: Missing GROUP BY with Aggregates
-            has_group_gold = bool(gold_ast.find(exp.Group))
-            has_group_pred = bool(pred_ast.find(exp.Group))
-            if has_group_gold and not has_group_pred:
-                warnings.append("MISSING_GROUP_BY: Question requires grouping over aggregate categories.")
+            # Heuristic 3: Per-category requests ('for each', 'by each', 'per') require GROUP BY
+            group_keywords = ["for each", "in each", "by each", "per "]
+            if any(kw in nl_lower for kw in group_keywords):
+                has_group = bool(parsed_ast.find(exp.Group))
+                if not has_group:
+                    mismatches.append(
+                        "SEMANTIC MISMATCH: Aggregation question specifying 'for each' or 'by each' requires a GROUP BY clause."
+                    )
 
         except Exception as e:
-            warnings.append(f"AST_PARSING_ERROR: {str(e)}")
+            mismatches.append(f"AST_PARSING_ERROR: {str(e)}")
 
-        return warnings
-
-
-if __name__ == "__main__":
-    # Test AST Verifier on Query 1034 Failure Sample
-    verifier = ASTVerifier()
-    
-    pred_1034 = "SELECT p.property_name FROM Properties p JOIN Ref_Feature_Types r ON p.feature_id = r.feature_type_code WHERE r.feature_type_name IN ('House', 'Apartment') AND p.room_count > 1;"
-    gold_1034 = "SELECT property_name FROM Properties WHERE property_type_code = 'House' UNION SELECT property_name FROM Properties WHERE property_type_code = 'Apartment' AND room_count > 1;"
-    nl_q = "What are the names of properties that are either houses or apartments with more than 1 room?"
-
-    em_status = verifier.compute_exact_match(pred_1034, gold_1034)
-    mismatches = verifier.detect_silent_semantic_mismatch(pred_1034, gold_1034, nl_q)
-
-    print(f"Exact Match (EM): {em_status}")
-    print(f"Detected Mismatches: {mismatches}")
+        return mismatches

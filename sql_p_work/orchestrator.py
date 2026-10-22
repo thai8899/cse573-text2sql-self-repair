@@ -5,6 +5,7 @@ from .schema_linker import SchemaLinker
 from .trc_generator import TRCGenerator
 from .sql_synthesizer import SQLSynthesizer
 from .verifier import SQLVerifier
+from ast_verifier import ASTVerifier
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +15,7 @@ class Text2SQLOrchestrator:
         self.trc_generator = TRCGenerator(model_runner)
         self.sql_synthesizer = SQLSynthesizer(model_runner)
         self.verifier = SQLVerifier()
+        self.ast_verifier = ASTVerifier()
         self.max_retries = max_retries
 
     def format_repair_prompt(
@@ -33,7 +35,7 @@ class Text2SQLOrchestrator:
             f"### Database Schema\n{schema_ontology}\n\n"
             f"### Question\n{nl_query}\n\n"
             f"### Failed SQL\n```sql\n{failed_sql}\n```\n\n"
-            f"### SQLite Execution Error\n{parsed_error}\n\n"
+            f"### SQLite Execution / Semantic Error\n{parsed_error}\n\n"
             "### Corrected SQL\n```sql\n"
         )
 
@@ -51,22 +53,31 @@ class Text2SQLOrchestrator:
             schema_ontology=schema_ontology
         )
 
-        # Step 4: Verification & Interactive Repair Loop
+        # Step 4: Verification & Interactive Self-Repair Loop
         attempts = 0
         while attempts < self.max_retries:
             verification = self.verifier.verify(sql_candidate, db_path)
 
+            # Check 4a: SQLite Physical Execution
             if verification["is_valid"]:
-                return {
-                    "status": "success",
-                    "sql": sql_candidate,
-                    "trc": trc_expression,
-                    "attempts": attempts + 1,
-                    "error": None
-                }
-
-            error_feedback = verification["error"]
-            logger.warning(f"Attempt {attempts + 1} failed: {error_feedback}")
+                # Check 4b: AST Structural / Semantic Heuristics
+                ast_mismatches = self.ast_verifier.detect_nl_ast_mismatch(sql_candidate, nl_query)
+                
+                if not ast_mismatches:
+                    return {
+                        "status": "success",
+                        "sql": sql_candidate,
+                        "trc": trc_expression,
+                        "attempts": attempts + 1,
+                        "error": None
+                    }
+                
+                # Silent semantic defect detected; force repair loop
+                error_feedback = ast_mismatches[0]
+                logger.warning(f"Attempt {attempts + 1} semantic mismatch: {error_feedback}")
+            else:
+                error_feedback = verification["error"]
+                logger.warning(f"Attempt {attempts + 1} runtime error: {error_feedback}")
 
             repair_prompt = self.format_repair_prompt(
                 nl_query=nl_query,
