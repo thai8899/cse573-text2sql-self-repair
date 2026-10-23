@@ -58,11 +58,15 @@ class Text2SQLOrchestrator:
         while attempts < self.max_retries:
             verification = self.verifier.verify(sql_candidate, db_path)
 
-            # Check 4a: SQLite Physical Execution
             if verification["is_valid"]:
-                # Check 4b: AST Structural / Semantic Heuristics
-                ast_mismatches = self.ast_verifier.detect_nl_ast_mismatch(sql_candidate, nl_query)
-                
+                result_rows = verification.get("result", [])
+                row_count = len(result_rows) if isinstance(result_rows, list) else -1
+
+                # GATING RULE: Only check for silent AST semantic errors if query executed with 0 rows
+                ast_mismatches = []
+                if row_count == 0:
+                    ast_mismatches = self.ast_verifier.detect_nl_ast_mismatch(sql_candidate, nl_query)
+
                 if not ast_mismatches:
                     return {
                         "status": "success",
@@ -71,10 +75,9 @@ class Text2SQLOrchestrator:
                         "attempts": attempts + 1,
                         "error": None
                     }
-                
-                # Silent semantic defect detected; force repair loop
+
                 error_feedback = ast_mismatches[0]
-                logger.warning(f"Attempt {attempts + 1} semantic mismatch: {error_feedback}")
+                logger.warning(f"Attempt {attempts + 1} semantic mismatch (empty result set): {error_feedback}")
             else:
                 error_feedback = verification["error"]
                 logger.warning(f"Attempt {attempts + 1} runtime error: {error_feedback}")

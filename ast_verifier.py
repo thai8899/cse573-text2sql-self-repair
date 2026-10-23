@@ -39,12 +39,30 @@ class ASTVerifier:
             if not parsed_ast:
                 return ["AST_PARSE_FAILURE: Could not parse SQL structure."]
 
-            # Check if query projects aggregate summary calculations (e.g., AVG, SUM)
+            # Check 1: Missing INTERSECT / Impossible AND conditions
+            intersect_keywords = ["shared by", "both", "in common", "common to", "belonging to both"]
+            has_intersect = bool(parsed_ast.find(exp.Intersect))
+
+            # Inspect WHERE clause for duplicate column binary operations under an AND expression
+            where_clause = parsed_ast.find(exp.Where)
+            has_impossible_and = False
+            if where_clause:
+                for and_expr in where_clause.find_all(exp.And):
+                    cols = [c.sql().lower() for c in and_expr.find_all(exp.Column)]
+                    # Duplicate columns in a single AND clause signal impossible single-row constraints
+                    if len(cols) > 1 and len(cols) != len(set(cols)):
+                        has_impossible_and = True
+                        break
+
+            if (any(kw in nl_lower for kw in intersect_keywords) or has_impossible_and) and not has_intersect:
+                mismatches.append(
+                    "SEMANTIC MISMATCH: Question requires set INTERSECT. A single row cannot satisfy mutually exclusive 'AND' conditions on the same column (e.g. birth_year < 1945 AND birth_year > 1955). Split into two subqueries using INTERSECT."
+                )
+
+            # Check 2: Extremums ('youngest', 'oldest', 'highest') require ORDER BY + LIMIT 1
             has_summary_agg = bool(parsed_ast.find(exp.Avg)) or bool(parsed_ast.find(exp.Sum))
             agg_count = len(list(parsed_ast.find_all(exp.AggFunc)))
 
-            # Heuristic 1: Entity extremums ('youngest', 'oldest', 'highest') require ORDER BY + LIMIT 1
-            # (Skip if the query is projecting summary aggregate statistics like AVG or multiple aggregations)
             extremum_keywords = ["youngest", "oldest", "highest", "lowest", "most", "least", "top 1"]
             if any(kw in nl_lower for kw in extremum_keywords) and not has_summary_agg and agg_count <= 1:
                 has_limit = bool(parsed_ast.find(exp.Limit))
@@ -54,15 +72,15 @@ class ASTVerifier:
                         "SEMANTIC MISMATCH: Extremum question targeting an entity requires 'ORDER BY ... LIMIT 1' rather than scalar subquery filtering."
                     )
 
-            # Heuristic 2: Disjunctive requests ('either ... or ...') often require UNION
+            # Check 3: Disjunctive requests ('either ... or ...') require UNION
             if "either" in nl_lower and "or" in nl_lower:
                 has_union = bool(parsed_ast.find(exp.Union))
                 if not has_union:
                     mismatches.append(
-                        "SEMANTIC MISMATCH: Question with 'either...or' condition typically requires a UNION operation to combine result sets."
+                        "SEMANTIC MISMATCH: Question with 'either...or' condition requires a UNION operation (e.g. SELECT ... WHERE cond1 UNION SELECT ... WHERE cond2)."
                     )
 
-            # Heuristic 3: Per-category requests ('for each', 'by each', 'per') require GROUP BY
+            # Check 4: Per-category requests ('for each', 'by each', 'per') require GROUP BY
             group_keywords = ["for each", "in each", "by each", "per "]
             if any(kw in nl_lower for kw in group_keywords):
                 has_group = bool(parsed_ast.find(exp.Group))
