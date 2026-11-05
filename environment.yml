@@ -1,0 +1,14 @@
+name: text2sql
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.10.21
+  - pip
+  - pip:
+      - torch==2.13.0
+      - transformers==5.17.0
+      - accelerate==1.15.0
+      - sentencepiece==0.2.2
+      - sqlglot==30.20.0
