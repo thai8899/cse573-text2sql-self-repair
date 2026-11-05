@@ -1,53 +1,52 @@
 import sqlite3
-import logging
+import re
 from typing import Dict, Any
-
-logger = logging.getLogger(__name__)
 
 class SQLVerifier:
     def __init__(self, flag_empty_results: bool = False):
         self.flag_empty_results = flag_empty_results
 
+    @staticmethod
+    def _classify_error(error_message: str) -> str:
+        lower = error_message.lower()
+        if any(phrase in lower for phrase in ("no such column", "no such table", "ambiguous column", "has no column named")):
+            return "schema"
+        if any(phrase in lower for phrase in ("syntax error", "incomplete input", "unrecognized token", "near ")):
+            return "syntax"
+        if "misuse of aggregate" in lower:
+            return "aggregate"
+        return "execution"
+
     def verify(self, sql_query: str, db_path: str) -> Dict[str, Any]:
-        """
-        Executes query against SQLite database and checks for syntax, schema, and semantic errors.
-        """
+        if not sql_query or not sql_query.strip():
+            return {
+                "is_valid": False,
+                "error_type": "syntax",
+                "error": "Empty SQL query.",
+                "results": None,
+            }
+
+        conn = None
         try:
             conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
             cursor = conn.cursor()
             cursor.execute(sql_query)
             results = cursor.fetchall()
-            conn.close()
-
-            # Heuristic 1: Flag empty result sets as potential silent semantic failures
-            if self.flag_empty_results and len(results) == 0:
-                # Exclude queries that explicitly ask for non-existence or count=0
-                if not any(k in sql_query.lower() for k in ["not in", "not exists", "count("]):
-                    return {
-                        "is_valid": False,
-                        "error": "EMPTY RESULT: Query executed but returned 0 rows. Verify JOIN ON conditions and WHERE filter values.",
-                        "results": []
-                    }
-
+            
             return {
                 "is_valid": True,
+                "error_type": None,
                 "error": None,
                 "results": results
             }
-
-        except sqlite3.Error as e:
+        except Exception as e:
             err_msg = str(e)
-            err_lower = err_msg.lower()
-
-            if "no such column" in err_lower or "no such table" in err_lower:
-                error_type = f"SCHEMA ERROR: {err_msg}"
-            elif "syntax error" in err_lower or "near" in err_lower:
-                error_type = f"SYNTAX ERROR: {err_msg}"
-            else:
-                error_type = f"EXECUTION ERROR: {err_msg}"
-
             return {
                 "is_valid": False,
-                "error": error_type,
+                "error_type": self._classify_error(err_msg),
+                "error": err_msg,
                 "results": None
             }
+        finally:
+            if conn is not None:
+                conn.close()

@@ -1,107 +1,1411 @@
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, List, Optional
 
 from .schema_linker import SchemaLinker
+from .schema_repair import DeterministicSchemaRepair
+from .projection_enforcer import ProjectionEnforcer
+from .semantic_repair import DeterministicSemanticRepair
 from .trc_generator import TRCGenerator
+from .trc_validator import TRCValidator
 from .sql_synthesizer import SQLSynthesizer
 from .verifier import SQLVerifier
+from .plan_schema import PlanSchemaBuilder
+from .aggregate_intent import AggregateIntentAnalyzer
+
 from ast_verifier import ASTVerifier
 
-logger = logging.getLogger(__name__)
+
+logger = logging.getLogger(
+    __name__
+)
+
 
 class Text2SQLOrchestrator:
-    def __init__(self, model_runner, max_retries: int = 3):
-        self.schema_linker = SchemaLinker()
-        self.trc_generator = TRCGenerator(model_runner)
-        self.sql_synthesizer = SQLSynthesizer(model_runner)
-        self.verifier = SQLVerifier()
-        self.ast_verifier = ASTVerifier()
-        self.max_retries = max_retries
+    """
+    V9 Text-to-SQL pipeline.
 
-    def format_repair_prompt(
-        self, 
-        nl_query: str, 
-        schema_ontology: Any, 
-        trc_str: str, 
-        failed_sql: str, 
-        parsed_error: str
+    Architecture:
+
+        NL question
+            ↓
+        schema grounding
+            ↓
+        logical plan
+            ↓
+        SQL generation
+            ↓
+        deterministic schema normalization
+            ↓
+        deterministic projection enforcement
+            ↓
+        deterministic semantic repair
+            ↓
+        SQLite verification
+            ↓
+        semantic verification
+            ↓
+        deterministic schema/semantic repair
+            ↓
+        LLM repair only when deterministic repair cannot safely solve
+        the problem
+
+    V9 adds deterministic-repair protection:
+        a verified deterministic semantic rewrite cannot be silently
+        replaced by a later LLM candidate that reintroduces the same
+        semantic violation.
+    """
+
+    def __init__(
+        self,
+        model_runner,
+        planner_runner=None,
+        max_retries: int = 3,
+        enable_semantic_verifier: bool = True,
+    ):
+
+        self.schema_linker = (
+            SchemaLinker()
+        )
+
+        self.plan_schema_builder = (
+            PlanSchemaBuilder(
+                self.schema_linker
+            )
+        )
+
+        self.schema_repair = (
+            DeterministicSchemaRepair(
+                self.schema_linker
+            )
+        )
+
+        self.projection_enforcer = (
+            ProjectionEnforcer()
+        )
+
+        self.semantic_repair = (
+            DeterministicSemanticRepair()
+        )
+
+        self.aggregate_intent = (
+            AggregateIntentAnalyzer()
+        )
+
+        # --------------------------------------------------------
+        # V13.3:
+        # Separate logical planning from SQL generation.
+        # planner_runner:
+        #     instruction-following planner
+        # model_runner:
+        #     SQLCoder SQL specialist
+        # For backward compatibility, if no separate planner is
+        # supplied, fall back to model_runner.
+        # --------------------------------------------------------
+        effective_planner_runner = (
+            planner_runner
+            if planner_runner is not None
+            else model_runner
+        )
+
+        self.trc_generator = (
+            TRCGenerator(
+                effective_planner_runner
+            )
+        )
+
+        self.trc_validator = (
+            TRCValidator(
+                self.schema_linker
+            )
+        )
+
+        self.sql_synthesizer = (
+            SQLSynthesizer(
+                model_runner
+            )
+        )
+
+        self.verifier = (
+            SQLVerifier(
+                flag_empty_results=False
+            )
+        )
+
+        self.ast_verifier = (
+            ASTVerifier()
+        )
+
+        self.max_retries = (
+            max_retries
+        )
+
+        self.enable_semantic_verifier = (
+            enable_semantic_verifier
+        )
+
+    # ============================================================
+    # Candidate normalization
+    # ============================================================
+
+    def _normalize_candidate(
+        self,
+        sql: str,
+        db_path: str,
+        plan: str,
+        question: str,
     ) -> str:
+
+        if not sql:
+            return sql
+
+        # --------------------------------------------------------
+        # Schema normalization
+        # --------------------------------------------------------
+
+        sql = (
+            self.schema_repair
+            .normalize_before_verification(
+                sql,
+                db_path,
+            )
+        )
+
+        # --------------------------------------------------------
+        # Projection / DISTINCT normalization
+        # --------------------------------------------------------
+
+        sql = (
+            self.projection_enforcer
+            .enforce(
+                sql=sql,
+                plan=plan,
+                question=question,
+            )
+        )
+
+        return sql
+
+    # ============================================================
+    # Deterministic semantic repair
+    # ============================================================
+
+    def _apply_semantic_repair(
+        self,
+        sql: str,
+        question: str,
+        db_path: str,
+        plan: str,
+    ):
         """
-        Constructs a minimal repair prompt aligned with sqlcoder-7b-2 native fine-tuning distribution.
+        Apply exactly one deterministic semantic rewrite.
+
+        Returns:
+            repaired_sql,
+            changed,
+            reason
         """
+
+        (
+            repaired,
+            changed,
+            reason,
+        ) = (
+            self.semantic_repair
+            .repair(
+                question=question,
+                sql=sql,
+                db_path=db_path,
+            )
+        )
+
+        if not changed:
+
+            return (
+                sql,
+                False,
+                None,
+            )
+
+        repaired = (
+            self._normalize_candidate(
+                repaired,
+                db_path,
+                plan,
+                question,
+            )
+        )
+
         return (
-            "### Task\n"
-            "Fix the SQL query so it executes correctly on SQLite 3.\n\n"
-            f"### Database Schema\n{schema_ontology}\n\n"
-            f"### Question\n{nl_query}\n\n"
-            f"### Failed SQL\n```sql\n{failed_sql}\n```\n\n"
-            f"### SQLite Execution / Semantic Error\n{parsed_error}\n\n"
-            "### Corrected SQL\n```sql\n"
+            repaired,
+            (
+                repaired
+                != sql
+            ),
+            reason,
         )
 
-    def process_query(self, nl_query: str, db_path: str) -> Dict[str, Any]:
-        # Step 1: Extract Schema Ontology
-        schema_ontology = self.schema_linker.extract_schema(db_path, nl_query)
+    # ============================================================
+    # Deterministic semantic detector only
+    # ============================================================
 
-        # Step 2: Generate TRC Logic Blueprint
-        trc_expression = self.trc_generator.generate(nl_query, schema_ontology)
+    def _deterministic_semantic_errors(
+        self,
+        sql: str,
+        question: str,
+        db_path: str,
+    ) -> List[str]:
+        """
+        Run deterministic semantic checks.
 
-        # Step 3: Synthesize Initial SQL
-        sql_candidate = self.sql_synthesizer.synthesize(
-            nl_query=nl_query,
-            trc_expression=trc_expression,
-            schema_ontology=schema_ontology
+        db_path is kept in this wrapper's interface because other
+        semantic operations may need database context.
+
+        The current semantic_repair.detect() interface only requires
+        question and sql, so do NOT pass db_path into detect().
+        """
+
+        try:
+
+            return (
+                self.semantic_repair
+                .detect(
+                    question=question,
+                    sql=sql,
+                )
+            )
+
+        except Exception as exc:
+
+            logger.warning(
+                "Deterministic semantic detector error: %s",
+                exc,
+            )
+
+            return []
+
+    # ============================================================
+    # Full semantic checking
+    # ============================================================
+
+    def _semantic_check(
+        self,
+        sql: str,
+        question: str,
+        db_path: str,
+    ) -> List[str]:
+        """
+        Run deterministic semantic checks plus the AST verifier.
+        IMPORTANT:
+        db_path must be explicitly supplied by process_query().
+        """
+
+        errors = []
+
+        # --------------------------------------------------------
+        # Deterministic semantic checks
+        # --------------------------------------------------------
+
+        deterministic_errors = (
+            self._deterministic_semantic_errors(
+                sql,
+                question,
+                db_path,
+            )
+        )
+        for error in deterministic_errors:
+            if error not in errors:
+                errors.append(
+                    error
+                )
+
+        # --------------------------------------------------------
+        # Existing AST verifier
+        # --------------------------------------------------------
+
+        if self.enable_semantic_verifier:
+            try:
+                ast_errors = (
+                    self.ast_verifier
+                    .detect_nl_ast_mismatch(
+                        sql,
+                        question,
+                    )
+                )
+                for error in ast_errors:
+                    if error not in errors:
+                        errors.append(
+                            error
+                        )
+            except Exception as exc:
+                logger.warning(
+                    "AST verifier internal error: %s",
+                    exc,
+                )
+
+        return errors
+
+    # ============================================================
+    # Candidate verification helper
+    # ============================================================
+
+    def _runtime_verify(
+        self,
+        sql: str,
+        db_path: str,
+    ) -> Dict[str, Any]:
+
+        if not sql:
+
+            return {
+                "is_valid": False,
+                "error_type": "syntax",
+                "error": "Empty SQL query.",
+                "results": None,
+            }
+
+        return (
+            self.verifier
+            .verify(
+                sql,
+                db_path,
+            )
         )
 
-        # Step 4: Verification & Interactive Self-Repair Loop
-        attempts = 0
-        while attempts < self.max_retries:
-            verification = self.verifier.verify(sql_candidate, db_path)
+    # ============================================================
+    # Protected deterministic candidate
+    # ============================================================
 
-            if verification["is_valid"]:
-                result_rows = verification.get("result", [])
-                row_count = len(result_rows) if isinstance(result_rows, list) else -1
+    def _candidate_is_protectable(
+        self,
+        sql: str,
+        question: str,
+        db_path: str,
+    ) -> bool:
+        """
+        A deterministic semantic rewrite is protectable when:
 
-                # GATING RULE: Only check for silent AST semantic errors if query executed with 0 rows
-                ast_mismatches = []
-                if row_count == 0:
-                    ast_mismatches = self.ast_verifier.detect_nl_ast_mismatch(sql_candidate, nl_query)
+          1. it executes successfully, AND
+          2. it no longer triggers the deterministic semantic
+             detector.
 
-                if not ast_mismatches:
+        We intentionally do NOT require the broader AST verifier to
+        be completely silent here, because v8 showed that a useful
+        deterministic INTERSECT rewrite could be followed by an
+        unrelated heuristic warning that caused the LLM to revert it.
+
+        The candidate still goes through normal evaluation later.
+        """
+
+        verification = (
+            self._runtime_verify(
+                sql,
+                db_path,
+            )
+        )
+
+        if not verification[
+            "is_valid"
+        ]:
+
+            return False
+
+        deterministic_errors = (
+            self._deterministic_semantic_errors(
+                sql,
+                question,
+                db_path
+            )
+        )
+
+        return (
+            len(
+                deterministic_errors
+            )
+            == 0
+        )
+
+    # ============================================================
+    # LLM repair prompt
+    # ============================================================
+
+    def _build_repair_prompt(
+        self,
+        question: str,
+        schema: str,
+        plan: str,
+        failed_sql: str,
+        error_type: str,
+        error_message: str,
+        db_path: str,
+    ) -> str:
+
+        schema_analysis = ""
+
+        if error_type == "schema":
+
+            schema_analysis = (
+                self.schema_linker
+                .build_schema_error_context(
+                    db_path=db_path,
+                    sql=failed_sql,
+                    error_message=(
+                        error_message
+                    ),
+                )
+            )
+
+        return f"""### Task
+Repair the failed SQLite query.
+
+Make the smallest correction necessary.
+
+### Question
+{question}
+
+### Logical Plan
+{plan}
+
+### Database Schema
+{schema}
+
+### Failed SQL
+{failed_sql}
+
+### Error Type
+{error_type}
+
+### Error / Semantic Feedback
+{error_message}
+
+### Schema Analysis
+{schema_analysis or "None"}
+
+### Rules
+- TARGET is the exact final SELECT list when concrete.
+- Do not add helper ranking aggregates to SELECT unless requested.
+- Preserve requested projection order.
+- Use only exact schema identifiers.
+- "both A and B" means the same requested entity satisfies BOTH.
+- Do not implement "both" using IN(A,B).
+- Separate populations may require INTERSECT.
+- Entity-level "does not have X" requires NOT EXISTS, NOT IN,
+  EXCEPT, or an anti-join over entity IDs.
+- Do not implement entity-level absence as related_value != X.
+- Aggregate ranking over entities requires GROUP BY before
+  ORDER BY COUNT/AVG/MAX/MIN/SUM.
+- Remove unnecessary one-to-many joins.
+- Do not undo an already-correct INTERSECT or anti-membership
+  construction.
+- Use SQLite syntax.
+- Return SQL only.
+
+### Corrected SQL
+```sql
+"""
+
+    # ============================================================
+    # Logical plan validation
+    # ============================================================
+
+    def _generate_validated_plan(
+        self,
+        nl_query: str,
+        db_path: str,
+        schema_ontology: Any,
+        aggregate_context: str = "",
+        max_plan_repairs: int = 2,
+    ):
+        plan = (
+            self.trc_generator
+            .generate(
+                nl_query,
+                schema_ontology,
+                aggregate_context=(
+                    aggregate_context
+                ),
+            )
+        )
+
+        validation = (
+            self.trc_validator
+            .validate(
+                plan,
+                db_path,
+                question=nl_query,
+            )
+        )
+
+        plan_repairs = 0
+
+        while (
+            not validation.is_valid
+            and plan_repairs < max_plan_repairs
+        ):
+            feedback = (
+                self.trc_validator
+                .feedback_text(
+                    validation
+                )
+            )
+
+            logger.warning(
+                "Invalid logical plan. Repairing plan: %s",
+                feedback.replace(
+                    "\n",
+                    " | ",
+                ),
+            )
+
+            repaired_plan = (
+                self.trc_generator
+                .repair(
+                    nl_query=nl_query,
+                    schema_ontology=(
+                        schema_ontology
+                    ),
+                    bad_plan=plan,
+                    validation_feedback=(
+                        feedback
+                    ),
+                    aggregate_context=(
+                        aggregate_context
+                    ),
+                )
+            )
+
+            plan_repairs += 1
+
+            if not repaired_plan:
+                break
+
+            if repaired_plan == plan:
+                logger.warning(
+                    "Logical-plan repair returned unchanged plan."
+                )
+                break
+
+            plan = repaired_plan
+            validation = (
+                self.trc_validator
+                .validate(
+                    plan,
+                    db_path,
+                    question=nl_query,
+                )
+            )
+
+        return (
+            plan,
+            validation,
+            plan_repairs,
+        )
+
+    # ============================================================
+    # Main processing
+    # ============================================================
+
+    def process_query(
+        self,
+        nl_query: str,
+        db_path: str,
+    ) -> Dict[str, Any]:
+
+        # --------------------------------------------------------
+        # 1. Schema grounding
+        # --------------------------------------------------------
+
+        schema_ontology = (
+            self.schema_linker
+            .extract_schema(
+                db_path,
+                nl_query,
+            )
+        )
+
+        # --------------------------------------------------------
+        # 2. Generate + validate logical plan
+        # --------------------------------------------------------
+
+        # --------------------------------------------------------
+        # Planner-specific schema.
+        #
+        # SQLCoder continues receiving schema_ontology.
+        # The planner receives a compact exact schema catalog.
+        # --------------------------------------------------------
+        planner_schema = (
+            self.plan_schema_builder
+            .build(
+                db_path
+            )
+        )
+
+        aggregate_context = (
+            self.aggregate_intent
+            .planner_context(
+                nl_query
+            )
+        )
+
+        (
+            trc_expression,
+            trc_validation,
+            plan_repairs,
+        ) = (
+            self._generate_validated_plan(
+                nl_query=nl_query,
+                db_path=db_path,
+                schema_ontology=planner_schema,
+                aggregate_context=aggregate_context,
+                max_plan_repairs=2,
+            )
+        )
+
+        if trc_validation.is_valid:
+            logger.info(
+                "Logical plan validated successfully."
+            )
+        else:
+            logger.warning(
+                "Logical plan remains invalid after %d repair(s): %s",
+                plan_repairs,
+                self.trc_validator
+                .feedback_text(
+                    trc_validation
+                )
+                .replace(
+                    "\n",
+                    " | ",
+                ),
+            )
+
+        # --------------------------------------------------------
+        # 3. Initial SQL generation
+        # --------------------------------------------------------
+
+        sql_candidate = (
+            self.sql_synthesizer
+            .synthesize(
+                nl_query=nl_query,
+                trc_expression=(
+                    trc_expression
+                ),
+                schema_ontology=(
+                    schema_ontology
+                ),
+                do_sample=False,
+            )
+        )
+
+        # --------------------------------------------------------
+        # 4. Normalize schema + projection
+        # --------------------------------------------------------
+
+        sql_candidate = (
+            self._normalize_candidate(
+                sql_candidate,
+                db_path,
+                trc_expression,
+                nl_query,
+            )
+        )
+
+        # --------------------------------------------------------
+        # Metrics
+        # --------------------------------------------------------
+
+        schema_repairs = 0
+        semantic_repairs = 0
+        llm_repairs = 0
+
+        last_error = None
+
+        # --------------------------------------------------------
+        # Protected deterministic candidate.
+        #
+        # If set, we do not allow an LLM repair to replace it with
+        # a candidate that reintroduces its deterministic violation.
+        # --------------------------------------------------------
+
+        protected_sql: Optional[str] = None
+        protected_reason: Optional[str] = None
+
+        seen_sql = set()
+
+        # --------------------------------------------------------
+        # 5. Initial deterministic semantic repair
+        # --------------------------------------------------------
+
+        (
+            repaired_semantic_sql,
+            semantic_changed,
+            semantic_reason,
+        ) = (
+            self._apply_semantic_repair(
+                sql_candidate,
+                nl_query,
+                db_path,
+                trc_expression,
+            )
+        )
+
+        if semantic_changed:
+
+            logger.warning(
+                "Applied deterministic semantic repair: %s",
+                semantic_reason,
+            )
+
+            sql_candidate = (
+                repaired_semantic_sql
+            )
+
+            semantic_repairs += 1
+
+            # Protect immediately if it executes and the targeted
+            # deterministic violation is gone.
+            if self._candidate_is_protectable(
+                sql_candidate,
+                nl_query,
+                db_path,
+            ):
+
+                protected_sql = (
+                    sql_candidate
+                )
+
+                protected_reason = (
+                    semantic_reason
+                )
+
+                logger.warning(
+                    "Protected deterministic semantic repair: %s",
+                    semantic_reason,
+                )
+
+        # ========================================================
+        # Verification / repair loop
+        # ========================================================
+
+        while True:
+
+            if sql_candidate:
+
+                seen_sql.add(
+                    sql_candidate
+                )
+
+            # ====================================================
+            # Runtime verification
+            # ====================================================
+
+            verification = (
+                self._runtime_verify(
+                    sql_candidate,
+                    db_path,
+                )
+            )
+
+            # ====================================================
+            # Executable candidate
+            # ====================================================
+
+            if verification[
+                "is_valid"
+            ]:
+
+                # ------------------------------------------------
+                # Try one additional deterministic semantic repair.
+                # ------------------------------------------------
+
+                (
+                    next_semantic_sql,
+                    next_semantic_changed,
+                    next_semantic_reason,
+                ) = (
+                    self._apply_semantic_repair(
+                        sql_candidate,
+                        nl_query,
+                        db_path,
+                        trc_expression,
+                    )
+                )
+
+                if (
+                    next_semantic_changed
+                    and next_semantic_sql
+                    not in seen_sql
+                ):
+
+                    logger.warning(
+                        "Applied deterministic semantic repair: %s",
+                        next_semantic_reason,
+                    )
+
+                    sql_candidate = (
+                        next_semantic_sql
+                    )
+
+                    semantic_repairs += 1
+
+                    if self._candidate_is_protectable(
+                        sql_candidate,
+                        nl_query,
+                        db_path,
+                    ):
+
+                        protected_sql = (
+                            sql_candidate
+                        )
+
+                        protected_reason = (
+                            next_semantic_reason
+                        )
+
+                        logger.warning(
+                            "Protected deterministic semantic repair: %s",
+                            next_semantic_reason,
+                        )
+
+                    continue
+
+                # ------------------------------------------------
+                # If this is a protected deterministic candidate,
+                # and its deterministic violation is gone, do not
+                # let unrelated heuristic feedback force it back
+                # into the original bad form.
+                # ------------------------------------------------
+
+                if (
+                    protected_sql
+                    and sql_candidate
+                    == protected_sql
+                    and self._candidate_is_protectable(
+                        sql_candidate,
+                        nl_query,
+                        db_path,
+                    )
+                ):
+
+                    rows = (
+                        verification.get(
+                            "results",
+                            [],
+                        )
+                    )
+
                     return {
                         "status": "success",
                         "sql": sql_candidate,
                         "trc": trc_expression,
-                        "attempts": attempts + 1,
-                        "error": None
+                        "trc_valid": (
+                            trc_validation.is_valid
+                        ),
+                        "trc_errors": (
+                            trc_validation.errors
+                        ),
+                        "plan_repairs": (
+                            plan_repairs
+                        ),
+                        "attempts": (
+                            1
+                            + schema_repairs
+                            + semantic_repairs
+                            + llm_repairs
+                        ),
+                        "repairs": (
+                            llm_repairs
+                        ),
+                        "deterministic_repairs": (
+                            schema_repairs
+                            + semantic_repairs
+                        ),
+                        "schema_repairs": (
+                            schema_repairs
+                        ),
+                        "semantic_repairs": (
+                            semantic_repairs
+                        ),
+                        "protected_repair": (
+                            protected_reason
+                        ),
+                        "error": None,
+                        "row_count": (
+                            len(rows)
+                            if isinstance(
+                                rows,
+                                list,
+                            )
+                            else None
+                        ),
                     }
 
-                error_feedback = ast_mismatches[0]
-                logger.warning(f"Attempt {attempts + 1} semantic mismatch (empty result set): {error_feedback}")
+                # ------------------------------------------------
+                # Normal semantic verification
+                # ------------------------------------------------
+
+                semantic_errors = (
+                    self._semantic_check(
+                        sql_candidate,
+                        nl_query,
+                        db_path,
+                    )
+                )
+
+                if not semantic_errors:
+
+                    rows = (
+                        verification.get(
+                            "results",
+                            [],
+                        )
+                    )
+
+                    return {
+                        "status": "success",
+                        "sql": sql_candidate,
+                        "trc": trc_expression,
+                        "trc_valid": (
+                            trc_validation.is_valid
+                        ),
+                        "trc_errors": (
+                            trc_validation.errors
+                        ),
+                        "plan_repairs": (
+                            plan_repairs
+                        ),
+                        "attempts": (
+                            1
+                            + schema_repairs
+                            + semantic_repairs
+                            + llm_repairs
+                        ),
+                        "repairs": (
+                            llm_repairs
+                        ),
+                        "deterministic_repairs": (
+                            schema_repairs
+                            + semantic_repairs
+                        ),
+                        "schema_repairs": (
+                            schema_repairs
+                        ),
+                        "semantic_repairs": (
+                            semantic_repairs
+                        ),
+                        "protected_repair": (
+                            protected_reason
+                        ),
+                        "error": None,
+                        "row_count": (
+                            len(rows)
+                            if isinstance(
+                                rows,
+                                list,
+                            )
+                            else None
+                        ),
+                    }
+
+                error_type = (
+                    "semantic"
+                )
+
+                error_message = (
+                    semantic_errors[0]
+                )
+
+                last_error = (
+                    error_message
+                )
+
+                logger.warning(
+                    "semantic mismatch: %s",
+                    error_message,
+                )
+
+            # ====================================================
+            # Runtime-invalid candidate
+            # ====================================================
+
             else:
-                error_feedback = verification["error"]
-                logger.warning(f"Attempt {attempts + 1} runtime error: {error_feedback}")
 
-            repair_prompt = self.format_repair_prompt(
-                nl_query=nl_query,
-                schema_ontology=schema_ontology,
-                trc_str=trc_expression,
-                failed_sql=sql_candidate,
-                parsed_error=error_feedback
+                error_type = (
+                    verification.get(
+                        "error_type",
+                        "execution",
+                    )
+                )
+
+                error_message = (
+                    verification.get(
+                        "error",
+                        "Unknown SQLite error.",
+                    )
+                )
+
+                last_error = (
+                    error_message
+                )
+
+                logger.warning(
+                    "%s error: %s",
+                    error_type,
+                    error_message,
+                )
+
+                # ------------------------------------------------
+                # A. Deterministic schema repair
+                # ------------------------------------------------
+
+                if error_type == "schema":
+
+                    (
+                        repaired_sql,
+                        changed,
+                    ) = (
+                        self.schema_repair
+                        .repair_after_schema_error(
+                            sql=sql_candidate,
+                            db_path=db_path,
+                            error_message=(
+                                error_message
+                            ),
+                            question=nl_query,
+                        )
+                    )
+
+                    if changed:
+
+                        repaired_sql = (
+                            self._normalize_candidate(
+                                repaired_sql,
+                                db_path,
+                                trc_expression,
+                                nl_query,
+                            )
+                        )
+
+                        if (
+                            repaired_sql
+                            and repaired_sql
+                            not in seen_sql
+                        ):
+
+                            logger.warning(
+                                "Applied deterministic schema repair."
+                            )
+
+                            sql_candidate = (
+                                repaired_sql
+                            )
+
+                            schema_repairs += 1
+
+                            continue
+
+                # ------------------------------------------------
+                # B. Deterministic semantic/runtime repair
+                # ------------------------------------------------
+
+                (
+                    repaired_semantic_sql,
+                    semantic_changed,
+                    semantic_reason,
+                ) = (
+                    self._apply_semantic_repair(
+                        sql_candidate,
+                        nl_query,
+                        db_path,
+                        trc_expression,
+                    )
+                )
+
+                if (
+                    semantic_changed
+                    and repaired_semantic_sql
+                    and repaired_semantic_sql
+                    not in seen_sql
+                ):
+
+                    logger.warning(
+                        "Applied deterministic semantic repair: %s",
+                        semantic_reason,
+                    )
+
+                    sql_candidate = (
+                        repaired_semantic_sql
+                    )
+
+                    semantic_repairs += 1
+
+                    if self._candidate_is_protectable(
+                        sql_candidate,
+                        nl_query,
+                        db_path,
+                    ):
+
+                        protected_sql = (
+                            sql_candidate
+                        )
+
+                        protected_reason = (
+                            semantic_reason
+                        )
+
+                        logger.warning(
+                            "Protected deterministic semantic repair: %s",
+                            semantic_reason,
+                        )
+
+                    continue
+
+            # ====================================================
+            # LLM repair budget
+            # ====================================================
+
+            if (
+                llm_repairs
+                >= self.max_retries
+            ):
+
+                break
+
+            # ====================================================
+            # LLM repair fallback
+            # ====================================================
+
+            repair_prompt = (
+                self._build_repair_prompt(
+                    question=nl_query,
+                    schema=schema_ontology,
+                    plan=trc_expression,
+                    failed_sql=sql_candidate,
+                    error_type=error_type,
+                    error_message=(
+                        error_message
+                    ),
+                    db_path=db_path,
+                )
             )
 
-            sql_candidate = self.sql_synthesizer.repair(
-                bad_sql=sql_candidate,
-                error_feedback=error_feedback,
-                schema_ontology=schema_ontology,
-                repair_prompt=repair_prompt
+            llm_candidate = (
+                self.sql_synthesizer
+                .repair(
+                    bad_sql=sql_candidate,
+                    error_feedback=(
+                        error_message
+                    ),
+                    schema_ontology=(
+                        schema_ontology
+                    ),
+                    repair_prompt=(
+                        repair_prompt
+                    ),
+                    trc_expression=(
+                        trc_expression
+                    ),
+                    do_sample=False,
+                )
             )
-            attempts += 1
+
+            llm_candidate = (
+                self._normalize_candidate(
+                    llm_candidate,
+                    db_path,
+                    trc_expression,
+                    nl_query,
+                )
+            )
+
+            llm_repairs += 1
+
+            if not llm_candidate:
+
+                logger.warning(
+                    "LLM repair returned empty SQL."
+                )
+
+                # Keep protected deterministic SQL if available.
+                if protected_sql:
+
+                    sql_candidate = (
+                        protected_sql
+                    )
+
+                continue
+
+            # ----------------------------------------------------
+            # V9 protection:
+            #
+            # If we have a valid deterministic candidate and the
+            # LLM candidate reintroduces a deterministic semantic
+            # violation, reject the LLM candidate.
+            # ----------------------------------------------------
+
+            if protected_sql:
+
+                protected_errors = (
+                    self._deterministic_semantic_errors(
+                        protected_sql,
+                        nl_query,
+                        db_path,
+                    )
+                )
+
+                llm_errors = (
+                    self._deterministic_semantic_errors(
+                        llm_candidate,
+                        nl_query,
+                        db_path,
+                    )
+                )
+
+                if (
+                    not protected_errors
+                    and llm_errors
+                ):
+
+                    logger.warning(
+                        "Rejected LLM repair because it "
+                        "reintroduced a deterministic semantic violation."
+                    )
+
+                    sql_candidate = (
+                        protected_sql
+                    )
+
+                    continue
+
+            if (
+                llm_candidate
+                == sql_candidate
+            ):
+
+                logger.warning(
+                    "LLM repair returned unchanged SQL."
+                )
+
+            sql_candidate = (
+                llm_candidate
+            )
+
+        # ========================================================
+        # Final fallback
+        # ========================================================
+
+        # If repair budget was exhausted but a protected
+        # deterministic candidate exists and still executes, prefer
+        # it over a later degraded LLM candidate.
+        if protected_sql:
+
+            protected_verification = (
+                self._runtime_verify(
+                    protected_sql,
+                    db_path,
+                )
+            )
+
+            if (
+                protected_verification[
+                    "is_valid"
+                ]
+                and not self._deterministic_semantic_errors(
+                    protected_sql,
+                    nl_query,
+                    db_path,
+                )
+            ):
+
+                rows = (
+                    protected_verification.get(
+                        "results",
+                        [],
+                    )
+                )
+
+                return {
+                    "status": "success",
+                    "sql": protected_sql,
+                    "trc": trc_expression,
+                    "trc_valid": (
+                        trc_validation.is_valid
+                    ),
+                    "trc_errors": (
+                        trc_validation.errors
+                    ),
+                    "plan_repairs": (
+                        plan_repairs
+                    ),
+                    "attempts": (
+                        1
+                        + schema_repairs
+                        + semantic_repairs
+                        + llm_repairs
+                    ),
+                    "repairs": (
+                        llm_repairs
+                    ),
+                    "deterministic_repairs": (
+                        schema_repairs
+                        + semantic_repairs
+                    ),
+                    "schema_repairs": (
+                        schema_repairs
+                    ),
+                    "semantic_repairs": (
+                        semantic_repairs
+                    ),
+                    "protected_repair": (
+                        protected_reason
+                    ),
+                    "error": None,
+                    "row_count": (
+                        len(rows)
+                        if isinstance(
+                            rows,
+                            list,
+                        )
+                        else None
+                    ),
+                }
 
         return {
             "status": "failed",
             "sql": sql_candidate,
             "trc": trc_expression,
-            "attempts": attempts,
-            "error": "Exceeded max repair retries"
+            "trc_valid": (
+                trc_validation.is_valid
+            ),
+            "trc_errors": (
+                trc_validation.errors
+            ),
+            "plan_repairs": (
+                plan_repairs
+            ),
+            "attempts": (
+                1
+                + schema_repairs
+                + semantic_repairs
+                + llm_repairs
+            ),
+            "repairs": (
+                llm_repairs
+            ),
+            "deterministic_repairs": (
+                schema_repairs
+                + semantic_repairs
+            ),
+            "schema_repairs": (
+                schema_repairs
+            ),
+            "semantic_repairs": (
+                semantic_repairs
+            ),
+            "protected_repair": (
+                protected_reason
+            ),
+            "error": (
+                last_error
+                or "Repair budget exhausted."
+            ),
         }
