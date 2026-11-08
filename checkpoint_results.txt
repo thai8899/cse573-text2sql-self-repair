@@ -1,0 +1,80 @@
+18:Question: How many singers do we have?
+22:Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) FROM singer s;
+23:Gold SQL:      SELECT count(*) FROM singer
+24:--> Result: SUCCESS (EX Match)
+28:Question: What is the total number of singers?
+32:Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) AS total_singers FROM singer s;
+33:Gold SQL:      SELECT count(*) FROM singer
+34:--> Result: SUCCESS (EX Match)
+38:Question: Show name, country, age for all singers ordered by age from the oldest to the youngest.
+42:Predicted SQL: SELECT s.Name, s.Country, s.Age FROM singer s ORDER BY s.Age ASC;
+43:Gold SQL:      SELECT name ,  country ,  age FROM singer ORDER BY age DESC
+44:--> Result: FAILED (Mismatch in query result set.)
+47:Question: What are the names, countries, and ages for every singer in descending order of age?
+51:Predicted SQL: SELECT s.Name, s.Country, s.Age FROM singer s ORDER BY s.Age DESC;
+52:Gold SQL:      SELECT name ,  country ,  age FROM singer ORDER BY age DESC
+53:--> Result: SUCCESS (EX Match)
+57:Question: What is the average, minimum, and maximum age of all singers from France?
+61:Predicted SQL: SELECT AVG(s.Age) AS average_age, MIN(s.Age) AS minimum_age, MAX(s.Age) AS maximum_age FROM singer s WHERE s.Country = 'France';
+62:Gold SQL:      SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'
+63:--> Result: SUCCESS (EX Match)
+67:Question: What is the average, minimum, and maximum age for all French singers?
+71:Predicted SQL: SELECT AVG(s.Age) AS average_age, MIN(s.Age) AS minimum_age, MAX(s.Age) AS maximum_age FROM singer s WHERE s.Country = 'France';
+72:Gold SQL:      SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'
+73:--> Result: SUCCESS (EX Match)
+77:Question: Show the name and the release year of the song by the youngest singer.
+81:Predicted SQL: SELECT s.Name, s.Song_release_year FROM singer s ORDER BY s.Age ASC LIMIT 1;
+82:Gold SQL:      SELECT song_name ,  song_release_year FROM singer ORDER BY age LIMIT 1
+83:--> Result: FAILED (Mismatch in query result set.)
+86:Question: What are the names and release years for all the songs of the youngest singer?
+90:Predicted SQL: SELECT s.Name, s.Song_release_year FROM singer s ORDER BY s.Age ASC LIMIT 1;
+91:Gold SQL:      SELECT song_name ,  song_release_year FROM singer ORDER BY age LIMIT 1
+92:--> Result: FAILED (Mismatch in query result set.)
+95:Question: What are all distinct countries where singers above age 20 are from?
+99:Predicted SQL: SELECT DISTINCT s.Country FROM singer s WHERE s.Age > 20;
+100:Gold SQL:      SELECT DISTINCT country FROM singer WHERE age  >  20
+101:--> Result: SUCCESS (EX Match)
+105:Question: What are  the different countries with singers above age 20?
+109:Predicted SQL: SELECT s.Country FROM singer s WHERE s.Age > 20 GROUP BY s.Country;
+110:Gold SQL:      SELECT DISTINCT country FROM singer WHERE age  >  20
+111:--> Result: SUCCESS (EX Match)
+115:Question: Show all countries and the number of singers in each country.
+120:Predicted SQL: SELECT s.Country, COUNT(s.Singer_ID) AS number_of_singers FROM singer s GROUP BY s.Country ORDER BY number_of_singers DESC NULLS LAST;
+121:Gold SQL:      SELECT country ,  count(*) FROM singer GROUP BY country
+122:--> Result: SUCCESS (EX Match)
+126:Question: How many singers are from each country?
+130:Predicted SQL: SELECT singer.Country, COUNT(DISTINCT singer.Singer_ID) AS number_of_singers FROM singer GROUP BY singer.Country ORDER BY number_of_singers DESC NULLS LAST;
+131:Gold SQL:      SELECT country ,  count(*) FROM singer GROUP BY country
+132:--> Result: SUCCESS (EX Match)
+136:Question: List all song names by singers above the average age.
+140:Predicted SQL: SELECT s.Name, s.Song_Name FROM singer s WHERE s.Age > (SELECT AVG(Age) FROM singer) ORDER BY s.Name, s.Song_Name NULLS LAST;
+141:Gold SQL:      SELECT song_name FROM singer WHERE age  >  (SELECT avg(age) FROM singer)
+145:--> Result: FAILED (Output column count mismatch.)
+148:Question: What are all the song names by singers who are older than average?
+152:Predicted SQL: SELECT s.Name, s.Song_Name FROM singer s WHERE s.Age > (SELECT AVG(s2.Age) FROM singer s2) ORDER BY s.Name NULLS LAST;
+153:Gold SQL:      SELECT song_name FROM singer WHERE age  >  (SELECT avg(age) FROM singer)
+157:--> Result: FAILED (Output column count mismatch.)
+160:Question: Show location and name for all stadiums with a capacity between 5000 and 10000.
+164:Predicted SQL: SELECT s.Name, s.Location FROM stadium s WHERE s.Capacity BETWEEN 5000 AND 10000;
+165:Gold SQL:      SELECT LOCATION ,  name FROM stadium WHERE capacity BETWEEN 5000 AND 10000
+166:--> Result: SUCCESS (EX Match)
+170:Question: What are the locations and names of all stations with capacity between 5000 and 10000?
+174:Predicted SQL: SELECT s.Location, s.Name FROM stadium s WHERE s.Capacity BETWEEN 5000 AND 10000 ORDER BY s.Capacity NULLS LAST;
+175:Gold SQL:      SELECT LOCATION ,  name FROM stadium WHERE capacity BETWEEN 5000 AND 10000
+176:--> Result: SUCCESS (EX Match)
+180:Question: What is the maximum capacity and the average of all stadiums ?
+184:Predicted SQL: SELECT MAX(s.Capacity) AS Max_Capacity, AVG(s.Average) AS Average_Average FROM Stadium s;
+185:Gold SQL:      select max(capacity), average from stadium
+186:--> Result: FAILED (Mismatch in query result set.)
+189:Question: What is the average and maximum capacities for all stadiums ?
+193:Predicted SQL: SELECT AVG(s.Capacity), MAX(s.Capacity) FROM stadium s;
+194:Gold SQL:      select avg(capacity) ,  max(capacity) from stadium
+195:--> Result: SUCCESS (EX Match)
+199:Question: What is the name and capacity for the stadium with highest average attendance?
+203:Predicted SQL: SELECT s.Name, AVG(s.Capacity) AS Average_Capacity FROM stadium s GROUP BY s.Name ORDER BY Average_Capacity DESC NULLS LAST LIMIT 1;
+204:Gold SQL:      SELECT name ,  capacity FROM stadium ORDER BY average DESC LIMIT 1
+205:--> Result: FAILED (Mismatch in query result set.)
+208:Question: What is the name and capacity for the stadium with the highest average attendance?
+212:Predicted SQL: SELECT s.Name, s.Capacity FROM stadium s ORDER BY s.Average DESC LIMIT 1;
+213:Gold SQL:      SELECT name ,  capacity FROM stadium ORDER BY average DESC LIMIT 1
+214:--> Result: SUCCESS (EX Match)
