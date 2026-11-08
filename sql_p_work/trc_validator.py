@@ -1066,9 +1066,9 @@ class TRCValidator:
     ) -> List[str]:
         """
         Detect obvious planner over-generation.
-        This is intentionally conservative.
-        We only flag operations that are clearly unsupported by the
-        natural-language question.
+        This remains conservative.
+        We reject operations only when the natural-language question
+        provides no reasonable evidence for them.
         """
 
         errors = []
@@ -1076,17 +1076,60 @@ class TRCValidator:
 
         group_value = fields.get("GROUP", "")
         having_value = fields.get("HAVING", "")
+        order_value = fields.get("ORDER", "")
+        limit_value = fields.get("LIMIT", "")
+
+        # ------------------------------------------------------------
+        # GROUP
+        # ------------------------------------------------------------
+
+        grouping_markers = (
+            "group",
+            "each ",
+            "per ",
+            "for every",
+            "for each",
+            "by country",
+            "by city",
+            "by state",
+            "by year",
+            "by month",
+            "by day",
+            "by team",
+            "by type",
+            "by category",
+            "by department",
+            "by school",
+            "by age",
+        )
+
+        aggregate_markers = (
+            "count",
+            "average",
+            "avg",
+            "mean",
+            "sum",
+            "total",
+            "maximum",
+            "minimum",
+            "max",
+            "min",
+            "largest",
+            "smallest",
+            "highest",
+            "lowest",
+            "youngest",
+            "oldest",
+            "newest",
+            "earliest",
+            "latest",
+        )
 
         if (
             group_value
             and not self._is_none_value(group_value)
-            and "group" not in q
-            and "count" not in q
-            and "average" not in q
-            and "sum" not in q
-            and "maximum" not in q
-            and "minimum" not in q
-            and "total" not in q
+            and not any(marker in q for marker in grouping_markers)
+            and not any(marker in q for marker in aggregate_markers)
         ):
             errors.append(
                 "GROUP is present without a grouping request in the question."
@@ -1102,29 +1145,70 @@ class TRCValidator:
                 "HAVING is present without a matching grouping or aggregate request."
             )
 
+        # ------------------------------------------------------------
+        # ORDER
+        # ------------------------------------------------------------
+
+        ordering_markers = (
+            "order",
+            "sort",
+            "rank",
+            "top",
+            "highest",
+            "lowest",
+            "largest",
+            "smallest",
+            "maximum",
+            "minimum",
+            "youngest",
+            "oldest",
+            "newest",
+            "earliest",
+            "latest",
+            "most",
+            "fewest",
+            "first",
+            "last",
+        )
+
         if (
-            fields.get("ORDER", "")
-            and not self._is_none_value(fields.get("ORDER", ""))
-            and "order" not in q
-            and "sort" not in q
-            and "top" not in q
-            and "highest" not in q
-            and "lowest" not in q
-            and "first" not in q
-            and "last" not in q
+            order_value
+            and not self._is_none_value(order_value)
+            and not any(marker in q for marker in ordering_markers)
         ):
             errors.append(
                 "ORDER is present without an ordering request in the question."
             )
 
+        # ------------------------------------------------------------
+        # LIMIT
+        # ------------------------------------------------------------
+
+        limit_markers = (
+            "limit",
+            "top",
+            "first",
+            "most",
+            "fewest",
+            "highest",
+            "lowest",
+            "largest",
+            "smallest",
+            "maximum",
+            "minimum",
+            "youngest",
+            "oldest",
+            "newest",
+            "earliest",
+            "latest",
+            "max",
+            "min",
+        )
+
         if (
-            fields.get("LIMIT", "")
-            and not self._is_none_value(fields.get("LIMIT", ""))
-            and "limit" not in q
-            and "top" not in q
-            and "first" not in q
-            and "most" not in q
-            and "fewest" not in q
+            limit_value
+            and not self._is_none_value(limit_value)
+            and not any(marker in q for marker in limit_markers)
         ):
             errors.append(
                 "LIMIT is present without a limit or ranking request in the question."

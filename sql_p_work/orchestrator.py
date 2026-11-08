@@ -11,6 +11,9 @@ from .sql_synthesizer import SQLSynthesizer
 from .verifier import SQLVerifier
 from .plan_schema import PlanSchemaBuilder
 from .aggregate_intent import AggregateIntentAnalyzer
+from .plan_normalizer import PlanNormalizer
+from .plan_enforcer import PlanEnforcer
+from .semantic_plan_validator import SemanticPlanValidator
 
 from ast_verifier import ASTVerifier
 
@@ -89,6 +92,22 @@ class Text2SQLOrchestrator:
 
         self.aggregate_intent = (
             AggregateIntentAnalyzer()
+        )
+
+        self.semantic_plan_validator = (
+            SemanticPlanValidator(
+                self.aggregate_intent
+            )
+        )
+
+        self.plan_normalizer = (
+            PlanNormalizer()
+        )
+
+        self.plan_enforcer = (
+            PlanEnforcer(
+                self.aggregate_intent
+            )
         )
 
         # --------------------------------------------------------
@@ -503,6 +522,57 @@ Make the smallest correction necessary.
 ```sql
 """
 
+    def _enforce_plan(
+        self,
+        plan: str,
+        question: str,
+    ):
+        fields = (
+            self.trc_validator
+            .parse_plan(
+                plan
+            )
+        )
+
+        if not fields:
+            return (
+                plan,
+                False,
+                [],
+            )
+
+        (
+            enforced_fields,
+            changed,
+            reasons,
+        ) = (
+            self.plan_enforcer
+            .enforce(
+                question=question,
+                fields=fields,
+            )
+        )
+
+        if not changed:
+            return (
+                plan,
+                False,
+                [],
+            )
+
+        enforced_plan = (
+            self.plan_normalizer
+            .format_plan(
+                enforced_fields
+            )
+        )
+
+        return (
+            enforced_plan,
+            True,
+            reasons,
+        )
+
     # ============================================================
     # Logical plan validation
     # ============================================================
@@ -515,6 +585,27 @@ Make the smallest correction necessary.
         aggregate_context: str = "",
         max_plan_repairs: int = 2,
     ):
+        """
+        Generate a logical plan through:
+            planner
+              ↓
+            deterministic normalization
+              ↓
+            deterministic plan enforcement
+              ↓
+            structural/schema validation
+              ↓
+            semantic coverage validation
+              ↓
+            planner repair only for unresolved failures
+
+        Deterministic enforcement is applied both:
+          1. after initial generation
+          2. after every planner repair
+
+        This prevents the planner from repeatedly dropping requirements
+        that deterministic NL analysis already proved.
+        """
         plan = (
             self.trc_generator
             .generate(
@@ -526,6 +617,28 @@ Make the smallest correction necessary.
             )
         )
 
+        # ------------------------------------------------------------
+        # Deterministic enforcement BEFORE validation.
+        # ------------------------------------------------------------
+        (
+            plan,
+            plan_enforced,
+            enforcement_reasons,
+        ) = (
+            self._enforce_plan(
+                plan=plan,
+                question=nl_query,
+            )
+        )
+
+        if plan_enforced:
+            logger.warning(
+                "Applied deterministic plan enforcement: %s",
+                " | ".join(
+                    enforcement_reasons
+                ),
+            )
+
         validation = (
             self.trc_validator
             .validate(
@@ -535,7 +648,43 @@ Make the smallest correction necessary.
             )
         )
 
+        fields = (
+            self.trc_validator
+            .parse_plan(
+                plan
+            )
+        )
+
+        semantic_validation = (
+            self.semantic_plan_validator
+            .validate(
+                nl_query,
+                fields,
+            )
+        )
+
+        combined_errors = list(
+            validation.errors
+        )
+        for error in semantic_validation.errors:
+            if error not in combined_errors:
+                combined_errors.append(
+                    error
+                )
+
+        validation.errors = combined_errors
+        validation.is_valid = (
+            len(combined_errors) == 0
+        )
+
         plan_repairs = 0
+
+        if validation.is_valid:
+            return (
+                plan,
+                validation,
+                plan_repairs,
+            )
 
         while (
             not validation.is_valid
@@ -576,15 +725,47 @@ Make the smallest correction necessary.
             plan_repairs += 1
 
             if not repaired_plan:
-                break
+                validation.errors = combined_errors
+                validation.is_valid = False
+                return (
+                    plan,
+                    validation,
+                    plan_repairs,
+                )
 
             if repaired_plan == plan:
                 logger.warning(
-                    "Logical-plan repair returned unchanged plan."
+                    "Logical-plan repair returned unchanged normalized plan."
                 )
-                break
+                validation.errors = combined_errors
+                validation.is_valid = False
+                return (
+                    plan,
+                    validation,
+                    plan_repairs,
+                )
 
             plan = repaired_plan
+
+            (
+                plan,
+                plan_enforced,
+                enforcement_reasons,
+            ) = (
+                self._enforce_plan(
+                    plan=plan,
+                    question=nl_query,
+                )
+            )
+
+            if plan_enforced:
+                logger.warning(
+                    "Applied deterministic plan enforcement: %s",
+                    " | ".join(
+                        enforcement_reasons
+                    ),
+                )
+
             validation = (
                 self.trc_validator
                 .validate(
@@ -592,6 +773,35 @@ Make the smallest correction necessary.
                     db_path,
                     question=nl_query,
                 )
+            )
+
+            fields = (
+                self.trc_validator
+                .parse_plan(
+                    plan
+                )
+            )
+
+            semantic_validation = (
+                self.semantic_plan_validator
+                .validate(
+                    nl_query,
+                    fields,
+                )
+            )
+
+            combined_errors = list(
+                validation.errors
+            )
+            for error in semantic_validation.errors:
+                if error not in combined_errors:
+                    combined_errors.append(
+                        error
+                    )
+
+            validation.errors = combined_errors
+            validation.is_valid = (
+                len(combined_errors) == 0
             )
 
         return (

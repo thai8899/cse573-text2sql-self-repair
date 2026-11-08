@@ -494,6 +494,47 @@ class AggregateIntentAnalyzer:
         )
 
     # ============================================================
+    # False-output aggregate suppression
+    # ============================================================
+
+    def _suppress_false_output_aggregates(
+        self,
+        question: str,
+        functions: List[str],
+    ) -> List[str]:
+        """
+        Remove aggregate words that clearly describe a ranking/schema
+        attribute rather than a requested aggregate output.
+
+        Example:
+            "name and capacity for the stadium with the highest average
+            attendance"
+
+        The word "average" describes the ranking attribute
+        "average attendance". The requested outputs are name and
+        capacity, so AVG must not be forced into TARGET.
+
+        This method is intentionally conservative.
+        """
+        if not functions:
+            return functions
+
+        q = self._clean_question(question).lower()
+        result = list(functions)
+
+        ranking_average_pattern = re.search(
+            r"\b(?:highest|lowest|largest|smallest|greatest|most|least)"
+            r"\s+average\s+[A-Za-z_][A-Za-z0-9_\s]*",
+            q,
+            flags=re.IGNORECASE,
+        )
+
+        if ranking_average_pattern and "AVG" in result:
+            result = [fn for fn in result if fn != "AVG"]
+
+        return result
+
+    # ============================================================
     # Public API
     # ============================================================
 
@@ -511,6 +552,13 @@ class AggregateIntentAnalyzer:
         functions = (
             self._requested_functions(
                 cleaned
+            )
+        )
+
+        functions = (
+            self._suppress_false_output_aggregates(
+                cleaned,
+                functions,
             )
         )
 

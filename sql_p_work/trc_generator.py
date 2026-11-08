@@ -1,28 +1,37 @@
 import re
-from typing import Dict, Optional
+from typing import Dict
+
+from .plan_normalizer import PlanNormalizer
 
 
 class TRCGenerator:
     """
     Schema-grounded logical-plan generator.
 
-    V13.2 goals:
+    V14 goals:
 
       1. Never return an empty plan.
 
       2. Keep the plan format deterministic.
 
-      3. Ask the model for logical content, but normalize its output
-         into the required ten-field contract.
+      3. Ask the planner for logical content.
 
-      4. If the model fails to follow the format, return a safe
-         structured fallback rather than empty text.
+      4. Parse whatever structured content the planner produced.
 
-      5. Support validator-driven plan repair.
+      5. Run deterministic format normalization.
 
-    This is intentionally conservative. A fallback plan may contain
-    TARGET: NONE, which the validator will reject, but it will never
-    silently masquerade as a valid plan.
+      6. Serialize the final ten-field contract in Python.
+
+      7. Never invent missing TARGET semantics.
+
+      8. Support validator-driven planner repair.
+
+    The planner is responsible for semantics.
+
+    PlanNormalizer is responsible for representation cleanup.
+
+    TRCValidator is responsible for deciding whether the resulting
+    logical plan is actually acceptable.
     """
 
     FIELD_NAMES = (
@@ -42,7 +51,14 @@ class TRCGenerator:
         self,
         model_runner,
     ):
-        self.model_runner = model_runner
+
+        self.model_runner = (
+            model_runner
+        )
+
+        self.normalizer = (
+            PlanNormalizer()
+        )
 
     # ============================================================
     # Prompt
@@ -54,13 +70,6 @@ class TRCGenerator:
         schema_ontology: str,
         aggregate_context: str = "",
     ) -> str:
-        """
-        Keep this prompt relatively short.
-
-        SQLCoder is specialized for SQL generation. Very long
-        meta-instruction prompts can cause it to return empty or
-        irrelevant completions.
-        """
 
         return f"""### Database Schema
 
@@ -70,77 +79,73 @@ class TRCGenerator:
 
 {nl_query}
 
-DETERMINISTIC AGGREGATE ANALYSIS
---------------------------------
+### Deterministic Aggregate Analysis
+
 {aggregate_context or "NONE"}
 
-The aggregate analysis above is a constraint produced by deterministic
+The aggregate analysis above is produced by deterministic
 natural-language analysis.
 
-If EXPLICITLY_REQUESTED_FUNCTIONS contains multiple functions, TARGET
-must preserve ALL of them in the same order.
+If EXPLICITLY_REQUESTED_FUNCTIONS contains multiple functions,
+TARGET must preserve ALL of them in the same order.
 
-For example, if it says:
+Example:
 
 EXPLICITLY_REQUESTED_FUNCTIONS: AVG, MIN, MAX
 
-then do not reduce the request to AVG only.
+Then TARGET must contain all three requested aggregate outputs.
 
-Ground the argument phrase to an existing schema column.
+If COUNT is explicitly requested together with a grouping phrase,
+TARGET normally contains:
 
-If COUNT is explicitly requested and GROUPING_PHRASE is present,
-TARGET should normally contain both:
-
-1. the grounded grouping column
+1. the requested grouping value
 2. the requested COUNT expression
 
-and GROUP should contain the grounded grouping column.
+and GROUP contains the grouping value.
 
-Do not turn an explicitly requested COUNT into ORDER BY COUNT unless
-the question actually asks for a most/least/top/fewest group.
+Do not turn an explicitly requested COUNT into ranking unless the
+question actually asks for a highest, lowest, most, least, top, or
+fewest group.
 
-IMPORTANT SCHEMA VOCABULARY RULE
---------------------------------
+### Closed Schema Vocabulary
 
 The schema above is a CLOSED vocabulary.
 
-Every table and column identifier you output must be copied directly
-from the schema above.
+Every table and column identifier must come from that schema.
 
-Do not pluralize table names.
+Do not:
+- pluralize table names
+- singularize table names
+- invent columns
+- invent aliases
 
-Do not singularize table names.
+Use exact table.column references in:
 
-Do not invent aliases in the logical plan.
+TARGET
+FILTERS
+GROUP
+HAVING
+ORDER
 
-Use full table.column references in TARGET, FILTERS, GROUP, HAVING,
-and ORDER.
+Example:
 
-For example, if the schema contains:
-
+Correct:
     singer.Country
 
-you may write:
-
-    singer.Country
-
-You may NOT write:
-
+Wrong:
     singers.Country
     s.Country
     singer.Citizenship
 
-unless those exact identifiers exist in the schema.
+unless those identifiers literally exist in the schema.
 
 ### Task
 
-Create a logical plan for the question.
+Create a compact logical plan for the question.
 
-Do not write SQL.
+Do NOT write SQL.
 
-Use only table and column names that exist in the database schema.
-
-Return exactly these ten lines:
+Return exactly these ten fields:
 
 TARGET:
 TABLES:
@@ -153,126 +158,216 @@ LIMIT:
 SET_OPERATION:
 NOTES:
 
-Fill in a value after every colon.
+Use NONE when a field is not required.
 
-Use NONE when a field is not needed.
+### TARGET
 
-MINIMAL PLAN RULE
------------------
+TARGET contains ONLY values requested in the final answer.
 
-Use the smallest logical plan that completely answers the question.
+Do not include a column merely because it is used for:
 
-Do NOT add operations merely because they are possible.
+- filtering
+- joining
+- grouping
+- ordering
+- ranking
+- finding an extreme row
 
-If GROUP is not required, write:
-GROUP: NONE
+Example:
 
-If HAVING is not required, write:
-HAVING: NONE
+Question:
+    What is the name of the stadium with the highest average attendance?
 
-If ORDER is not required, write:
-ORDER: NONE
+Correct:
 
-If LIMIT is not required, write:
-LIMIT: NONE
-
-If JOINS are not required, write:
+TARGET: stadium.Name
+TABLES: stadium
 JOINS: NONE
+FILTERS: NONE
+GROUP: NONE
+HAVING: NONE
+ORDER: stadium.Average DESC
+LIMIT: 1
+SET_OPERATION: NONE
+NOTES: NONE
 
-Do not add sorting unless the question requests ordering or requires
-ranking to identify an extreme result.
+Do NOT include stadium.Average in TARGET unless the question asks
+to return it.
 
-Do not add GROUP or HAVING merely because the query contains an
-aggregate inside a scalar comparison.
+### Minimal Plan Rule
 
-For example, comparing a row value against the overall average does
-NOT require grouping the outer query.
+Use the smallest plan that completely answers the question.
 
 Do not add unrelated tables.
 
-Start with only the table that owns TARGET.
+Do not add GROUP unless grouping is required.
 
-Add another table only when a requested output or required condition
-cannot be expressed without it.
+Do not add HAVING unless an aggregate filter is required.
 
-Prefer NONE over an unsupported operation.
+Do not add ORDER unless ordering or ranking is required.
 
-TABLE FORMAT
-------------
+Do not add LIMIT unless limiting or ranking is required.
+
+Do not add JOINS unless another table is actually required.
+
+A scalar aggregate comparison does not require grouping.
+
+Example:
+
+Question:
+    List song names by singers above the average age.
+
+Correct:
+
+TARGET: singer.Song_Name
+TABLES: singer
+JOINS: NONE
+FILTERS: singer.Age > (SELECT AVG(singer.Age) FROM singer)
+GROUP: NONE
+HAVING: NONE
+ORDER: NONE
+LIMIT: NONE
+SET_OPERATION: NONE
+NOTES: NONE
+
+### TABLES
 
 TABLES contains exact table names only.
 
 Correct:
+
 TABLES: singer
 
-Correct:
 TABLES: singer, concert
 
 Wrong:
+
 TABLES: TABLE1: singer
 
-Wrong:
 TABLES: TABLE(singer)
 
-Wrong:
 TABLES: singer JOIN concert
 
-Do not create aliases such as TABLE1, T1, s, or c in the logical
-plan.
+Do not invent aliases such as:
 
-FIELD FORMAT
-------------
+s
+c
+t1
+TABLE1
 
-Do not repeat field labels inside another field.
+### JOINS
 
-Wrong:
-JOINS: FILTERS: singer.Age > 20
+JOINS contains relationship expressions only.
+
+Example:
+
+JOINS: concert.Stadium_ID = stadium.Stadium_ID
+
+Do not write SQL JOIN syntax.
+
+### FILTERS
+
+FILTERS contains filtering conditions only.
+
+Do not prefix the value with WHERE.
+
+### GROUP
+
+GROUP contains grouping expressions only.
 
 Correct:
-JOINS: NONE
-FILTERS: singer.Age > 20
+
+GROUP: singer.Country
 
 Wrong:
-GROUP: HAVING:
 
-Correct:
-GROUP: NONE
+GROUP: GROUP BY singer.Country
+
+GROUP: BY singer.Country
+
+### HAVING
+
+HAVING contains aggregate filtering conditions only.
+
+If unused:
+
 HAVING: NONE
 
+Do not use TRUE as a placeholder.
+
+### ORDER
+
+ORDER contains ordering expressions only.
+
+Correct:
+
+ORDER: singer.Age DESC
+
 Wrong:
-ORDER: LIMIT:
 
-Rules:
+ORDER: ORDER BY singer.Age DESC
 
-TARGET contains only values requested in the final answer.
+ORDER: BY singer.Age DESC
 
-Do not put filtering, ordering, grouping, ranking, or join-helper
-columns in TARGET unless the question explicitly asks to return them.
+If unused:
 
-TABLES contains only table declarations.
+ORDER: NONE
 
-JOINS contains only table relationships.
+### LIMIT
 
-FILTERS contains only filtering conditions.
+LIMIT must be an integer or NONE.
 
-GROUP contains only grouping expressions.
+Correct:
 
-HAVING contains only aggregate filters.
+LIMIT: 1
 
-ORDER contains only ordering expressions.
+LIMIT: NONE
 
-LIMIT is an integer or NONE.
+Wrong:
 
-SET_OPERATION is one of:
+LIMIT: ALL
+
+LIMIT: LIMIT 1
+
+### SET_OPERATION
+
+SET_OPERATION must be exactly one of:
+
 NONE
 INTERSECT
 UNION
 EXCEPT
 
-If the question asks for distinct or unique results, record that in
-NOTES.
+### DISTINCT
 
-Every table and column must exist in the database schema.
+If the question explicitly asks for distinct, different, or unique
+results, record that requirement in NOTES.
+
+Example:
+
+NOTES: DISTINCT requested
+
+### Important Formatting Rule
+
+Never place another field label inside a field value.
+
+Wrong:
+
+TARGET: TABLES:
+
+Wrong:
+
+JOINS: FILTERS: singer.Age > 20
+
+Wrong:
+
+GROUP: HAVING:
+
+Wrong:
+
+ORDER: LIMIT:
+
+Every field must occupy its own line.
 
 ### Logical Plan
 """
@@ -298,14 +393,9 @@ Every table and column must exist in the database schema.
 
 {nl_query}
 
-DETERMINISTIC AGGREGATE ANALYSIS
---------------------------------
+### Deterministic Aggregate Analysis
+
 {aggregate_context or "NONE"}
-
-The corrected plan must preserve every explicitly requested aggregate
-listed above.
-
-Do not discard requested MIN, MAX, AVG, SUM, or COUNT outputs.
 
 ### Invalid Logical Plan
 
@@ -319,11 +409,14 @@ Do not discard requested MIN, MAX, AVG, SUM, or COUNT outputs.
 
 Repair the logical plan.
 
-Do not write SQL.
+Do NOT write SQL.
 
-Use only tables and columns from the database schema.
+Use only exact schema identifiers from the database schema.
 
-Return exactly these ten lines:
+Preserve every explicitly requested aggregate listed in the
+deterministic aggregate analysis.
+
+Return exactly these ten fields:
 
 TARGET:
 TABLES:
@@ -336,19 +429,34 @@ LIMIT:
 SET_OPERATION:
 NOTES:
 
-Fill in every field.
-
 Use NONE when unused.
 
-TARGET must contain only the final requested outputs.
+TARGET contains only final requested outputs.
 
-TABLES must contain only table declarations.
+TABLES contains only exact table names.
 
-SET_OPERATION must be one of:
+JOINS contains relationship expressions, not SQL JOIN syntax.
+
+FILTERS contains conditions without WHERE.
+
+GROUP contains expressions without GROUP BY.
+
+HAVING contains aggregate filters only.
+
+ORDER contains expressions without ORDER BY.
+
+LIMIT is an integer or NONE.
+
+SET_OPERATION is exactly one of:
+
 NONE
 INTERSECT
 UNION
 EXCEPT
+
+Do not invent aliases.
+
+Do not place one logical-plan field label inside another field.
 
 ### Corrected Logical Plan
 """
@@ -361,50 +469,53 @@ EXCEPT
         self,
         prompt: str,
     ) -> str:
-        """
-        Make planning generation resilient.
-
-        First try the normal deterministic generation call.
-
-        If the model returns nothing, retry once with a slightly
-        larger generation budget.
-
-        We do NOT sample because evaluation should remain
-        reproducible.
-        """
 
         try:
 
-            output = self.model_runner(
-                prompt,
-                max_new_tokens=300,
-                do_sample=False,
+            output = (
+                self.model_runner(
+                    prompt,
+                    max_new_tokens=350,
+                    do_sample=False,
+                )
             )
 
         except Exception:
 
             output = ""
 
-        if output and output.strip():
+        if (
+            output
+            and output.strip()
+        ):
+
             return output
 
         # --------------------------------------------------------
-        # Empty-generation fallback.
+        # Empty-generation retry.
         # --------------------------------------------------------
 
         try:
 
-            output = self.model_runner(
-                prompt + "\nTARGET:",
-                max_new_tokens=400,
-                do_sample=False,
+            output = (
+                self.model_runner(
+                    prompt
+                    + "\n"
+                    + "Begin with the TARGET field.\n"
+                    + "TARGET:",
+                    max_new_tokens=450,
+                    do_sample=False,
+                )
             )
 
         except Exception:
 
             output = ""
 
-        return output or ""
+        return (
+            output
+            or ""
+        )
 
     # ============================================================
     # Cleaning
@@ -418,7 +529,9 @@ EXCEPT
         if not text:
             return ""
 
-        text = text.strip()
+        text = (
+            text.strip()
+        )
 
         text = re.sub(
             r"^```(?:text|sql)?\s*",
@@ -442,10 +555,12 @@ EXCEPT
             flags=re.IGNORECASE,
         )
 
-        return text.strip()
+        return (
+            text.strip()
+        )
 
     # ============================================================
-    # Parse whatever the model produced
+    # Field extraction
     # ============================================================
 
     def _extract_fields(
@@ -464,14 +579,21 @@ EXCEPT
             in self.FIELD_NAMES
         )
 
-        pattern = re.compile(
+        # --------------------------------------------------------
+        # First pass:
+        # standard line-based fields.
+        # --------------------------------------------------------
+
+        line_pattern = re.compile(
             rf"(?im)^\s*"
             rf"({names})"
             rf"\s*:\s*(.*?)\s*$"
         )
 
-        for match in pattern.finditer(
-            text
+        for match in (
+            line_pattern.finditer(
+                text
+            )
         ):
 
             field = (
@@ -493,59 +615,107 @@ EXCEPT
                     else "NONE"
                 )
 
+        # --------------------------------------------------------
+        # Second pass:
+        # Recover fields when the planner collapsed multiple labels
+        # onto a single line.
+        #
+        # Example:
+        #
+        # TARGET: singer.Country TABLES: singer JOINS: NONE
+        #
+        # We use label boundaries rather than whitespace guessing.
+        # --------------------------------------------------------
+
+        label_pattern = re.compile(
+            rf"(?i)\b({names})\s*:"
+        )
+
+        matches = list(
+            label_pattern.finditer(
+                text
+            )
+        )
+
+        for index, match in enumerate(
+            matches
+        ):
+
+            field = (
+                match.group(1)
+                .upper()
+            )
+
+            start = (
+                match.end()
+            )
+
+            if (
+                index + 1
+                < len(matches)
+            ):
+
+                end = (
+                    matches[
+                        index + 1
+                    ]
+                    .start()
+                )
+
+            else:
+
+                end = len(
+                    text
+                )
+
+            value = (
+                text[
+                    start:end
+                ]
+                .strip()
+            )
+
+            if (
+                field not in fields
+                or fields[field]
+                in {
+                    "",
+                    "NONE",
+                }
+            ):
+
+                fields[field] = (
+                    value
+                    if value
+                    else "NONE"
+                )
+
         return fields
 
     # ============================================================
-    # Deterministic formatting
+    # Formatting
     # ============================================================
 
     def _format_fields(
         self,
         fields: Dict[str, str],
     ) -> str:
-        """
-        We—not the LLM—control the final plan formatting.
-        """
 
-        lines = []
-
-        for field in self.FIELD_NAMES:
-
-            value = (
-                fields.get(
-                    field,
-                    "NONE",
-                )
+        return (
+            self.normalizer
+            .format_plan(
+                fields
             )
-
-            if not value:
-                value = "NONE"
-
-            lines.append(
-                f"{field}: {value}"
-            )
-
-        return "\n".join(
-            lines
         )
 
     # ============================================================
-    # Minimal fallback
+    # Safe fallback
     # ============================================================
 
     def _fallback_plan(
         self,
         nl_query: str,
     ) -> str:
-        """
-        Never return an empty plan.
-
-        TARGET intentionally remains NONE because inventing a target
-        without schema-grounded evidence would be worse than marking
-        the plan invalid.
-
-        The validator can then reject this plan and trigger repair.
-        """
 
         fields = {
             "TARGET": "NONE",
@@ -563,8 +733,10 @@ EXCEPT
             ),
         }
 
-        return self._format_fields(
-            fields
+        return (
+            self._format_fields(
+                fields
+            )
         )
 
     # ============================================================
@@ -585,8 +757,10 @@ EXCEPT
 
         if not cleaned:
 
-            return self._fallback_plan(
-                nl_query
+            return (
+                self._fallback_plan(
+                    nl_query
+                )
             )
 
         fields = (
@@ -597,22 +771,24 @@ EXCEPT
 
         if not fields:
 
-            return self._fallback_plan(
-                nl_query
+            return (
+                self._fallback_plan(
+                    nl_query
+                )
             )
 
-        # --------------------------------------------------------
-        # IMPORTANT:
-        #
-        # Do not automatically fill a missing TARGET with some
-        # guessed column.
-        #
-        # Missing fields become NONE so the validator can decide
-        # whether the plan is acceptable.
-        # --------------------------------------------------------
+        normalized_fields = (
+            self.normalizer
+            .normalize(
+                fields=fields,
+                question=nl_query,
+            )
+        )
 
-        return self._format_fields(
-            fields
+        return (
+            self._format_fields(
+                normalized_fields
+            )
         )
 
     # ============================================================
