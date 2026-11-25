@@ -1,0 +1,33 @@
+\section{Future Work}
+\label{sec:future}
+
+\paragraph{Training the JSON planner (proposed, not implemented).}
+Following the instructor's suggestion, the next step for the planning study is
+supervised fine-tuning of the JSON planner on plans derived from Spider
+\emph{train} gold SQL. This would be followed by direct preference optimization
+(DPO)~\cite{rafailov2023dpo} on chosen/rejected plan pairs, where rejected plans
+are hard negatives taken from the planner's own failures on \emph{training}
+questions. The trained planner would then be evaluated once on the untouched dev
+set. Dev questions must not be used for training, rule development or
+hard-negative mining. A confidence-aware bypass, which uses the plan only when the
+planner is confident and validation passes, would let the system fall back to
+E\_NO\_PLAN otherwise.
+
+\paragraph{Better verification and evaluation.}
+Broader semantic coverage checks (output columns, sort direction, aggregate
+targets), fewer verifier false positives, test-suite
+evaluation~\cite{zhong2020testsuite} and formal equivalence checking would make
+both repair decisions and reported accuracy more trustworthy.
+
+\paragraph{Learned repair routing and constrained decoding.}
+A learned router could decide between accepting a candidate, applying a
+deterministic rule, and calling the LLM, rather than following a fixed order.
+Grammar- or schema-constrained decoding~\cite{scholak2021picard} could prevent
+some schema errors before execution.
+
+\paragraph{Harder benchmarks and richer linking.}
+BIRD~\cite{li2023bird} and Spider~2.0~\cite{lei2025spider2} would test the
+pipeline on large, noisy schemas, where table pruning and richer value linking
+(planned in our proposal but not implemented) become necessary. A latency and
+cost analysis per component would also show which repairs are worth their
+compute.

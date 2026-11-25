@@ -1,0 +1,142 @@
+\section{Failure-Aware Repair}
+\label{sec:repair}
+
+The repair policy is simple. \emph{If the database schema or the question proves
+a correction, apply a fixed program transformation. Otherwise ask the LLM, but
+only a bounded number of times.} \Cref{alg:loop} summarizes the loop in
+\texttt{orchestrator.py}.
+
+\begin{figure}[t]
+\small
+\begin{tabbing}
+\quad\=\quad\=\quad\=\quad\=\kill
+$s \leftarrow$ normalize(generate($q$, schema, plan)); \ \textbf{if} semantic repair enabled: $s \leftarrow$ semantic\_repair($s$)\\
+\textbf{loop}\\
+\> \textbf{if} execute($s$) succeeds:\\
+\>\> \textbf{if} semantic repair enabled and a new rewrite applies: $s \leftarrow$ rewrite; \textbf{continue}\\
+\>\> \textbf{if} $s$ is a protected deterministic rewrite: \textbf{return} $s$ (success)\\
+\>\> $e \leftarrow$ semantic\_checks($s$); \ \textbf{if} $e = \emptyset$: \textbf{return} $s$ (success)\\
+\> \textbf{else}: $e \leftarrow$ SQLite error\\
+\>\> \textbf{if} schema error and schema repair proves a fix: $s \leftarrow$ fix; \textbf{continue}\\
+\>\> \textbf{if} semantic repair applies: $s \leftarrow$ rewrite; \textbf{continue}\\
+\> \textbf{if} LLM repair disabled or 3 LLM calls used: \textbf{break}\\
+\> $s' \leftarrow$ normalize(SQLCoder\_repair($q$, schema, plan, $s$, $e$))\\
+\> \textbf{if} $s'$ reintroduces a violation a protected rewrite had removed: $s \leftarrow$ protected; \textbf{else} $s \leftarrow s'$\\
+\textbf{return} protected rewrite if it still executes and passes the detector, otherwise $s$ (failed)
+\end{tabbing}
+\caption{Simplified verification and repair loop. A deterministic rewrite is not
+applied twice to the same SQL string. ``Protected'' rewrites are deterministic
+semantic rewrites that execute and no longer trigger the deterministic
+detector.}
+\label{alg:loop}
+\end{figure}
+
+\subsection{Deterministic schema repair}
+\label{sec:schemarepair}
+
+Schema repair runs only after SQLite reports a schema error. It tries three
+operations in order (\texttt{schema\_repair.py}):
+
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Missing table.} For \texttt{no such table: X}, candidate tables
+are scored by name similarity to \texttt{X}, by evidence from the question's
+words, and by whether they contain the columns the query references through
+that table's alias. The best-scoring table replaces \texttt{X}, and identifiers
+are then normalized.
+\item \textbf{Identifier normalization.} The same normalization as in
+\cref{sec:prenorm}, which also catches identifiers introduced by later
+candidates.
+\item \textbf{Cross-table column ownership.} If a column does not exist on the
+table it was qualified with but exists elsewhere, the repair looks for an owner
+reachable through declared foreign keys. When several tables own the column, it
+chooses the uniquely closest one by foreign-key path length and refuses to
+guess on a tie. For example, \texttt{cars\_data.Model} resolves to
+\texttt{car\_names.Model} (distance 1) rather than \texttt{model\_list.Model}
+(distance 2). Conservatively inferred relationships are used only when no
+declared foreign key connects the tables.
+\end{enumerate}
+
+\subsection{Deterministic semantic repair}
+\label{sec:semanticrepair}
+
+Semantic repair (\texttt{semantic\_repair.py}) applies at most one rewrite per
+call, trying these classes in order:
+
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Correlated aggregate alias.} A subquery such as
+\texttt{(SELECT AVG(d.age) FROM Dogs)} that accidentally refers to the outer
+alias \texttt{d} is rewritten to use the subquery's own table.
+\item \textbf{BOTH $\rightarrow$ INTERSECT.} If the question contains ``both''
+and the SQL uses a two-value \texttt{IN (a, b)} on one column, the query is
+split into the two single-value versions joined with \texttt{INTERSECT}.
+\item \textbf{Population bounds $\rightarrow$ INTERSECT.} If the question
+describes separate populations and the SQL applies contradictory bounds to one
+row (for example \texttt{Age > 40 AND Age < 30}, in any operator order with
+\texttt{<, <=, >, >=}), each bound becomes its own query and the results are
+intersected.
+\item \textbf{Entity negation.} If the question says that an entity ``does not
+have'' or is ``without'' a type of item, and the SQL joins the entity through a
+relationship table to an item table and filters the item type with a row-level
+inequality, the query is rewritten as an anti-membership query of the form
+\texttt{entity.id NOT IN (SELECT rel.entity\_id} \texttt{FROM rel JOIN item \dots{}}
+\texttt{WHERE item.type = 'x')}. This rule covers only that
+entity--relationship--item join shape.
+\item \textbf{Aggregate ranking without GROUP BY.} If the query orders by an
+aggregate (\texttt{ORDER BY COUNT(\dots)}, \texttt{AVG}, \dots) but has no
+\texttt{GROUP BY}, it adds a \texttt{GROUP BY} over the non-aggregated columns of
+the \texttt{SELECT} list.
+\end{enumerate}
+
+\paragraph{Protection.}
+Once a deterministic semantic rewrite executes and no longer triggers the
+deterministic detector, the orchestrator \emph{protects} it. A later LLM
+candidate that reintroduces the same violation is rejected. An earlier version
+lost correct \texttt{INTERSECT} rewrites because an unrelated heuristic warning
+caused the LLM to undo them.
+
+\paragraph{Scope and dev-set exposure.}
+The rules are deliberately narrow, and several use lexical triggers. The
+population detector treats two mentions of ``singer'' as population language.
+The unnecessary-join detector names the \texttt{singer\_in\_concert} table. The
+negation detector special-cases \texttt{PetID}/\texttt{ItemID} identifiers, and
+the negation rewrite falls back to a \texttt{PetType} column. These triggers
+were written while analysing failures on Spider dev databases
+(\texttt{concert\_singer}, \texttt{pets\_1}), which are part of our evaluation
+data. We return to this in \cref{sec:limitations}.
+
+\subsection{Projection and aggregate enforcement}
+\label{sec:projection}
+
+Projection control (\cref{sec:prenorm}) and the aggregate-intent analyzer address
+a common Spider error: the query computes the right rows but returns extra
+columns (for example a \texttt{COUNT(*)} used only for ranking), returns them in
+the wrong order, or returns duplicates. Since \EX{} requires equal column counts,
+such queries fail even when their logic is right. The analyzer detects
+explicitly requested functions (``average, minimum and maximum''), count
+entities, grouping phrases (``for each'') and ranking intent (``most'',
+``highest'') from the question alone. Projection control and plan enforcement
+use this analysis. Projection control runs on every candidate in configurations
+D, E, E\_JSON and E\_NO\_PLAN, including LLM repair candidates.
+
+\subsection{Bounded LLM repair}
+\label{sec:llmrepair}
+
+When no deterministic repair applies, SQLCoder receives a repair prompt
+containing the question, the logical plan (if any), the grounded schema, the
+failed SQL, the error type, and the SQLite error or semantic-verifier message.
+For schema errors it also gets a \emph{schema analysis} that lists which tables
+own the missing column and how they connect. The prompt's rules ask for the
+smallest correction, exact identifiers, \texttt{INTERSECT} for separate
+populations, an anti-join for entity-level absence, \texttt{GROUP BY} before
+ranking by an aggregate, removal of unnecessary one-to-many joins, and not to
+undo a correct \texttt{INTERSECT} or anti-membership construction.
+
+Repair is bounded to three SQLCoder calls per question (\texttt{max\_retries=3})
+and uses greedy decoding. Each candidate is normalized and then goes back into
+the loop, so it is executed, checked, and possibly repaired deterministically
+like any other candidate. This is constrained repair, not free regeneration:
+the model sees its failed query and a specific diagnosis. If the budget runs out,
+the pipeline returns the last candidate with status \emph{failed}, or the
+protected deterministic candidate if one exists and still passes. The evaluator
+scores the returned SQL either way, so a \emph{failed} status can still be an
+execution match.

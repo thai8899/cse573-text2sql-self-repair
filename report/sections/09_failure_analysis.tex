@@ -1,0 +1,137 @@
+\section{Failure Analysis}
+\label{sec:failures}
+
+\Cref{tab:cases} lists representative failure and repair cases. Rows~1--4 are the
+demo cases. We re-ran their deterministic components without a GPU on a
+reconstructed \texttt{concert\_singer} database, feeding in the initial SQL shown,
+and they behaved as described. The remaining rows illustrate other categories
+using examples from the source code and from earlier logged runs.
+\Cref{tab:failfreq} gives the frequency of each outcome on the full development
+set, counted from the final result line of every question in the raw logs
+(\texttt{scripts/analyze\_log.py}).
+
+\begin{table}[t]
+\centering
+\caption{Final outcome of every full-dev question, from the raw logs. Runtime
+categories are the SQLite error of the final SQL. A wrong column count is the
+column-width check of our \EX{} implementation.}
+\label{tab:failfreq}
+\begin{tabular}{lrr}
+\toprule
+Final outcome & E\_NO\_PLAN & E\_JSON \\
+\midrule
+Execution match & 640 & 598 \\
+Executes, wrong result set & 243 & 219 \\
+Executes, wrong number of columns & 97 & 80 \\
+Runtime: no such column & 33 & 34 \\
+Runtime: no such table & 2 & 80 \\
+Runtime: syntax error & 12 & 11 \\
+Runtime: misuse of aggregate & 1 & 5 \\
+Runtime: other & 6 & 7 \\
+\midrule
+Total & 1{,}034 & 1{,}034 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For E\_NO\_PLAN, 340 of the 394 failures (86\%) are queries that execute but
+return the wrong answer (243 wrong result sets and 97 wrong column counts); only
+54 end with a SQLite error. E\_JSON's much larger \texttt{no such table} count
+is almost entirely the placeholder-prefix artifact described in
+\cref{sec:fulldev} (78 of 80). Counted over all questions from the repair
+warnings in the logs, the deterministic semantic rules were applied as follows:
+E\_NO\_PLAN \texttt{both\_to\_intersect} 14, \texttt{population\_bounds\_to\_intersect}
+4, \texttt{entity\_negation} 3, \texttt{correlated\_aggregate\_alias} 2;
+E\_JSON \texttt{both\_to\_intersect} 16, \texttt{entity\_negation} 5,
+\texttt{population\_bounds\_to\_intersect} 2, \texttt{aggregate\_ranking\_group\_by} 1.
+
+\begin{table}[t]
+\centering
+\caption{Representative failure and repair cases.}
+\label{tab:cases}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}X>{\raggedright\arraybackslash}p{3.1cm}@{}}
+\toprule
+Category & Example (question $\rightarrow$ failure $\rightarrow$ resolution) & Mechanism \\
+\midrule
+Nonexistent table &
+``\dots{}names of all \emph{stations} with capacity between 5000 and 10000?''
+$\rightarrow$ \texttt{FROM station} fails with \texttt{no such table: station}
+$\rightarrow$ \texttt{FROM stadium}, columns re-cased (\texttt{s.Location, s.Name}). &
+Det.\ schema repair (missing table) \\
+Population reasoning &
+``countries where a singer above age 40 and a singer below 30 are from''
+$\rightarrow$ \texttt{WHERE Age > 40 AND Age < 30} (empty) $\rightarrow$ two
+queries joined by \texttt{INTERSECT}, returning France. &
+Det.\ semantic repair (population bounds $\rightarrow$ \texttt{INTERSECT}) \\
+``Both'' semantics &
+stadiums with concerts in \emph{both} 2014 and 2015 $\rightarrow$
+\texttt{Year IN (2014, 2015)} (either year) $\rightarrow$ year-2014 query
+\texttt{INTERSECT} year-2015 query. &
+Det.\ semantic repair (both $\rightarrow$ \texttt{INTERSECT}) \\
+Entity-level negation &
+``names of the stadiums without any concerts'' $\rightarrow$ the detector flags the
+SQL, no deterministic rule matches the join shape, and the LLM is called. A
+\texttt{LEFT JOIN \dots{} IS NULL} anti-join executes correctly (four stadiums),
+but the deterministic detector still flags it until the budget is exhausted
+(status \emph{failed}). &
+Bounded LLM repair; verifier false positive \\
+Wrong column owner &
+\texttt{cars\_data.Model} does not exist $\rightarrow$ owners
+\texttt{car\_names} (FK distance 1) and \texttt{model\_list} (distance 2)
+$\rightarrow$ \texttt{car\_names.Model}. &
+Det.\ schema repair (FK distance) \\
+Correlated aggregate alias &
+\texttt{WHERE d.age < (SELECT AVG(d.age) FROM Dogs)} compares each row with
+itself $\rightarrow$ \texttt{AVG(age)} over the subquery's table. &
+Det.\ semantic repair \\
+Extra / wrong projection &
+``song names by singers above the average age'' $\rightarrow$
+\texttt{SELECT s.Name, s.Song\_Name \dots} (two columns, gold has one) &
+Column-width failure; projection control \\
+Ordering direction &
+``ordered by age from the oldest to the youngest'' $\rightarrow$
+\texttt{ORDER BY Age ASC}. &
+Not repairable by rules; ordered comparison fails \\
+Planner omission &
+``average, minimum, and maximum age'' $\rightarrow$ plan \texttt{TARGET:
+AVG(singer.Age)} only. The plan is structurally valid but drops two aggregates. &
+PlanEnforcer restores MIN/MAX \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Categories.}
+Across our development logs we saw these recurring categories:
+(i) \emph{schema hallucination}: nonexistent tables or columns, a column
+qualified with the wrong table, and identifier spelling variants;
+(ii) \emph{join errors}: missing joins, unnecessary one-to-many joins that create
+duplicates, and wrong join keys;
+(iii) \emph{projection errors}: extra helper columns, missing requested columns,
+wrong column order or a wrong choice of column (for example \texttt{Name} instead of
+\texttt{Song\_Name}), which our \EX{} implementation scores as failures through
+its column-count check;
+(iv) \emph{aggregation and grouping errors}: a missing \texttt{GROUP BY} for
+per-entity aggregates, ranking by an aggregate without grouping, and
+aggregating the wrong column;
+(v) \emph{set semantics}: ``both'' implemented as \texttt{IN}, two populations
+collapsed into one contradictory row filter;
+(vi) \emph{negation}: entity-level absence implemented as a row-level
+inequality;
+(vii) \emph{runtime errors} from dialect differences (\texttt{ILIKE},
+PostgreSQL casts) that the sanitizer now rewrites; and
+(viii) \emph{planner errors}: malformed fields and structurally valid but
+semantically incomplete plans.
+
+\paragraph{What repair cannot fix.}
+Deterministic repair helps when the database or the question proves the fix.
+For example, a missing table has a unique close match, or ``both'' conflicts
+with \texttt{IN}. It cannot fix a query that executes and is plausible but
+encodes a different reading of the question, such as the wrong sort direction,
+the wrong column among several valid ones, or the wrong aggregate. These errors
+produce no SQLite error and usually do not match any detector pattern. In the final
+E\_NO\_PLAN run, 340 of the 394 failures executed without error
+(\cref{tab:failfreq}); the same pattern held in the earlier 54.16\% pipeline
+version (350 of 474 failures were wrong result sets). This kind of failure is also where execution accuracy is least
+informative (\cref{sec:limitations}).

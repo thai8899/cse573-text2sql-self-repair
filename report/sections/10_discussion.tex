@@ -1,0 +1,90 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Evidence beats inference.}
+The components that helped most all replace guessing with checking. Value
+grounding shows the model the actual stored literal. Execution exposes
+nonexistent identifiers immediately. Deterministic schema repair resolves them
+from the schema and foreign-key graph rather than from the model's priors.
+Semantic rules rewrite only when the question and the SQL contradict each other
+in a recognizable way. On the full development set, E\_NO\_PLAN ended with 54
+runtime failures out of 1{,}034, and 38 of its 57 successes after repair
+involved a deterministic step.
+
+\paragraph{Why the planner did not help.}
+A planner adds a second model whose errors pass to the first. Our 1.5B planner
+had to name exact schema identifiers and keep every requested operation. When it
+dropped an aggregate, a filter or \texttt{DISTINCT}, SQLCoder, which had been
+told to treat \texttt{TARGET} as the exact \texttt{SELECT} list, faithfully
+produced the wrong query. Normalization and validation made plans
+\emph{well-formed}, but well-formed is not the same as \emph{faithful}
+(\cref{tab:planstudy}). Even with deterministic enforcement, only 57.54\% of
+E\_JSON's final full-dev plans passed validation, and invalid plans were still
+passed to SQLCoder. E\_JSON also had many more runtime failures (137 against 54)
+and relied more on LLM repair (62 against 22 LLM-involved successes). The
+logs show one concrete mechanism: 78 of E\_JSON's runtime failures copy a
+placeholder table prefix from the planner prompt's example into the SQL
+(\cref{sec:fulldev}). This is an implementation artifact, not an inherent cost
+of planning, so the full-dev comparison measures this planner as built.
+
+\paragraph{Representation matters.}
+The JSON result is the most informative part of the planning study. With the
+same model, schema catalog, validators and enforcement, changing only the output
+format raised plan validity from 45\% to 59\% and \EX{} from 39\% to 46\% (no SQL
+repair) and from 62\% to 71\% (full pipeline). A likely explanation is that a
+small instruction-tuned model has seen far more JSON than our ten-line format,
+and that JSON makes empty fields explicit (\texttt{[]}, \texttt{null}) instead of
+relying on the model to write \texttt{NONE}. We did not isolate this mechanism.
+The pattern held across both settings, but even the better representation only
+matched, and did not beat, the configuration without a planner. The JSON modes
+were also the only ones affected by the placeholder-prefix artifact (8 of C\_JSON's 30 and 3 of E\_JSON's 6 first-100 runtime failures), so this comparison is, if
+anything, conservative for JSON.
+
+\paragraph{Pilot results can mislead.}
+On the first 100 questions, E\_JSON and E\_NO\_PLAN differed by one question.
+On all 1{,}034 questions they differed by 42. The pilot questions come from three
+databases, and repair rules were developed while looking at failures on
+these databases. Pilot numbers are useful for controlled comparisons. Claims
+about final accuracy need the full set.
+
+\paragraph{Observability.}
+Even though the planner did not improve accuracy, it made the system easier to
+inspect. A plan shows which tables, filters and aggregates the system believed
+the question required, so we could see whether an error came from understanding
+the question or from writing the SQL. The repair trace in the final system plays
+a similar role at lower cost.
+
+\section{Answers to the Research Questions}
+\label{sec:rqanswers}
+
+\paragraph{RQ1 (schema grounding).}
+\emph{Yes, on the controlled sample.} Adding question-matched database values
+to the full schema raised \EX{} from 41\% to 47\% on the first 100 questions and
+reduced runtime failures from 29 to 26. We did not run A and B on the full
+development set, so we do not claim that the +6-point gain generalizes. Grounding
+in this project means value grounding over a full schema, not table selection.
+
+\paragraph{RQ2 (intermediate logical representation).}
+\emph{Not in our setting, and the result depended strongly on the format.}
+The textual E-TRC planner reduced \EX{} from 47\% to 39\%. Structured JSON raised
+plan validity (45\%$\rightarrow$59\%) and \EX{} (39\%$\rightarrow$46\% without
+repair; 62\%$\rightarrow$71\% with repair). On the full development set, however,
+the JSON-planner pipeline reached 57.83\% against 61.90\% without a planner,
+a gap to which a planner-prompt artifact contributed (\cref{sec:fulldev}).
+Explicit planning made reasoning visible, and the representation mattered a great
+deal. The bottleneck was semantic fidelity: structurally valid plans could still
+omit what the question asked for. With an untrained 1.5B planner, a separate
+planning stage did not improve downstream accuracy.
+
+\paragraph{RQ3 (execution feedback and repair).}
+\emph{Yes.} In the controlled study, adding projection control and deterministic
+repair raised \EX{} from 39\% to 60\%, and bounded LLM repair raised it further to
+62\%. On the full development set, 57 of E\_NO\_PLAN's 640 correct answers
+(8.9\%) were counted as reached after a repair step; in 11 of these, every LLM
+call returned the unchanged SQL (\cref{sec:limitations}). Deterministic repair was involved
+in 38 of them and LLM repair in 22. Deterministic repair was most valuable where
+the schema or question proved the fix, and the bounded LLM fallback covered cases
+outside the rules. We did not run a baseline that regenerates SQL without
+feedback (for example sampling several candidates), so we can say that repair
+improves on first-pass generation, but not that it beats unguided regeneration
+at the same compute.

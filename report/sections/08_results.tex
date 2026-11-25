@@ -1,0 +1,174 @@
+\section{Results}
+\label{sec:results}
+
+We report results in order of reliability. The headline is the full
+development set (\cref{sec:fulldev}). The controlled first-100 ablation
+(\cref{sec:ablation}) explains how the final design was chosen, but its
+accuracies are not estimates of full-dev accuracy.
+
+\subsection{Full Spider development evaluation}
+\label{sec:fulldev}
+
+\Cref{tab:fulldev} and \cref{fig:fulldev} compare the two strongest
+configurations on all 1{,}034 dev questions.
+
+\begin{table}[t]
+\centering
+\caption{Full Spider~1.0 development set (1{,}034 questions). $^\dagger$These
+two rows overlap: a question can involve both kinds of repair, so their sum
+exceeds the unique repaired count (overlap of 4 for E\_JSON and 3 for
+E\_NO\_PLAN).}
+\label{tab:fulldev}
+\input{tables/full_dev}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{fig4_full_dev.pdf}
+\caption{Full development set. (a) Execution accuracy. (b) Questions whose final
+SQL raised a runtime error. The y-axes start at zero.}
+\label{fig:fulldev}
+\end{figure}
+
+\paragraph{The configuration without a planner is best.}
+E\_NO\_PLAN answers 640 of 1{,}034 questions correctly (61.90\%), compared with
+598 (57.83\%) for E\_JSON: 42 more questions, or 4.06 percentage points. It also
+ends with far fewer runtime failures (54 against 137). E\_NO\_PLAN is therefore
+the final architecture and the configuration used in our demo. We did not run a
+significance test, and the comparison covers one benchmark split.
+
+\paragraph{Where the correct answers come from.}
+\Cref{fig:decomposition} splits each configuration's matches into first-pass
+successes and successes after repair. For E\_NO\_PLAN, 583 questions (56.38\%)
+were correct on the first pass and 57 (5.51\%) were correct only after at least
+one repair step: $583 + 57 = 640$. Of these 57, 38 involved a deterministic
+repair and 22 involved an LLM repair call. These categories overlap (3 questions
+involved both), so they do not add up to 57. E\_JSON has fewer first-pass
+successes (511) and more successes after repair (87). Its repairs lean much more
+on the LLM (62 LLM-involved successes against 22). Because the LLM counter counts
+calls rather than changes (\cref{sec:limitations}), the logs also tell us how
+many of these successes came from LLM calls that all returned the unchanged
+SQL, with no deterministic repair: 11 of E\_NO\_PLAN's 57 and 7 of E\_JSON's 87.
+
+\paragraph{Where E\_JSON's runtime failures come from.}
+78 of E\_JSON's 137 runtime failures are \texttt{no such table} errors on
+identifiers with a placeholder prefix, for example
+\texttt{FROM exact\_schema.concert} or \texttt{FROM exact.car\_names}. The
+JSON planner prompt shows an example object whose identifiers are the
+placeholders \texttt{"exact.schema.Column"} and \texttt{"exact\_table"}
+(\texttt{trc\_generator.py}). In 245 of the 1{,}034 E\_JSON questions the plan
+validator reported an unknown table or alias \texttt{exact\_schema} or
+\texttt{exact} in the plan, and in the 78 failures SQLCoder carried the prefix
+into its SQL, which schema repair did not resolve. The pattern never occurs in
+E\_NO\_PLAN or in the textual-planner modes. Part of E\_JSON's deficit is
+therefore caused by this prompt-template artifact rather than by planning as
+such. We did not rerun E\_JSON with a corrected prompt, so we cannot say how much
+of the 42-question gap it explains.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\linewidth]{fig5_decomposition.pdf}
+\caption{Decomposition of the 1{,}034 dev questions. ``Success after repair''
+counts unique questions whose final SQL matched after at least one
+deterministic repair or LLM repair call.}
+\label{fig:decomposition}
+\end{figure}
+
+\paragraph{Plan quality at scale.}
+On the full set, only 595 of E\_JSON's final plans (57.54\%) were valid, 503
+questions needed at least one planner repair, and 439 plans were still invalid
+after repair. This matches the first-100 picture: the planner often fails to
+produce a plan that both validators accept, and validity is not the same as
+faithfulness (\cref{sec:planvalidation}).
+
+\paragraph{Historical checkpoint.}
+An earlier full-dev development run (not part of the controlled comparison)
+reached 613/1{,}034 (59.28\%), and an earlier pipeline version 560/1{,}034
+(54.16\%). The final E\_NO\_PLAN result is 27 questions (2.61 points) above the
+first of these. We include these figures only to show how development
+progressed. They were produced with different code versions.
+
+\subsection{Controlled ablation on the first 100 questions}
+\label{sec:ablation}
+
+\Cref{tab:ablation} and \cref{fig:ablation} report all eight configurations on
+dev indices 0--99.
+
+\begin{table}[t]
+\centering
+\caption{Controlled ablation on the first 100 Spider dev questions. EX: execution
+accuracy. First: first-pass successes. Rep.: unique successes after repair.
+Det./LLM: successes involving deterministic / LLM repair (these overlap).
+Runtime: runtime failures. Width: column-width mismatches. Valid plans: plans
+that passed both validators.}
+\label{tab:ablation}
+\small
+\input{tables/ablation_first100}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{fig2_ablation_first100.pdf}
+\caption{Execution accuracy of the eight configurations on the first 100 dev
+questions, colored by planner type.}
+\label{fig:ablation}
+\end{figure}
+
+\paragraph{Value grounding (A$\rightarrow$B).} Adding question-matched database
+values raised \EX{} from 41\% to 47\% (+6 points) and reduced runtime failures
+from 29 to 26.
+
+\paragraph{Textual planning (B$\rightarrow$C).} Inserting the textual E-TRC planner
+\emph{reduced} \EX{} from 47\% to 39\% (-8 points) and raised runtime failures to
+34. Only 45 of 100 final plans were valid, and 61 questions needed plan repair.
+
+\paragraph{Representation (C$\rightarrow$C\_JSON, E$\rightarrow$E\_JSON).}
+Replacing the text format with JSON raised plan validity from 45\% to 59\% and
+\EX{} from 39\% to 46\% without SQL repair. In the full pipeline it raised \EX{}
+from 62\% to 71\%. \Cref{fig:representation} shows that, in both settings, the
+JSON planner closes most of the gap to the configuration without a planner but
+does not exceed it (46\% against 47\% without repair; 71\% against 72\% with
+repair).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.72\linewidth]{fig3_representation.pdf}
+\caption{Effect of the plan representation on the first 100 questions, without
+SQL repair (B, C, C\_JSON) and with the full repair pipeline (E\_NO\_PLAN, E,
+E\_JSON).}
+\label{fig:representation}
+\end{figure}
+
+\paragraph{Deterministic processing (C$\rightarrow$D).} The largest step,
+39\%$\rightarrow$60\% (+21 points), comes from enabling projection control,
+schema repair and semantic repair together. About 13 of the 21 points appear as
+\emph{first-pass} successes (39$\rightarrow$52). These come from pre-verification
+normalization, which is not counted as a repair. The other 8 points are
+successes after a counted deterministic repair. Runtime failures dropped from 34
+to 9. The gain therefore comes from a bundle of mechanisms, not one rule.
+
+\paragraph{Bounded LLM repair (D$\rightarrow$E).} Adding LLM repair raised \EX{}
+from 60\% to 62\%. First-pass successes \emph{fell} from 52 to 46 while
+successes after repair rose from 8 to 16. A question-by-question comparison of
+the two logs explains this. With LLM repair enabled, a candidate that the
+semantic checks flag is sent for LLM repair instead of being returned. Six
+questions that D answered correctly on the first pass were therefore counted as
+repaired in E, all through LLM repair alone. In two of them E's final SQL is
+identical to D's; in two it differs only by a dropped \texttt{AS} keyword (both
+are \texttt{LEFT JOIN \dots{} IS NULL} anti-joins flagged by the entity-negation
+detector); in the other two the LLM removed an unnecessary join from a query
+that was already correct. E answered two questions that D failed and lost none
+that D answered, so the net gain of two questions comes entirely from those
+two.
+
+\paragraph{Full pipelines (E\_JSON vs.\ E\_NO\_PLAN).} With all repair enabled,
+the JSON planner and no planner reached 71\% and 72\%, with E\_NO\_PLAN having
+the fewest runtime failures of any configuration (3). This near-tie motivated
+the full-set comparison in \cref{sec:fulldev}, where the gap widened to 4.06
+points.
+
+\paragraph{Pilot versus full set.} Every configuration scores much higher on
+the first 100 questions than on the full set (E\_NO\_PLAN 72\% against 61.90\%;
+E\_JSON 71\% against 57.83\%). The first 100 questions come from only three
+of the 20 dev databases. The pilot is useful for \emph{comparing}
+configurations under identical conditions, not for estimating absolute accuracy.

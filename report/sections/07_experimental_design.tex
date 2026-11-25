@@ -1,0 +1,98 @@
+\section{Experimental Design}
+\label{sec:design}
+
+\subsection{Configurations}
+
+\Cref{tab:configs} lists the eight configurations. All of them use the same
+SQLCoder-7B-2 weights, greedy decoding, the same Spider examples and the same
+evaluator. Only the architectural switches change. Configurations A--E add one
+component at a time. C\_JSON and E\_JSON swap the plan format. E\_NO\_PLAN removes
+the planner from the full pipeline.
+
+\begin{table}[t]
+\centering
+\caption{Experiment configuration matrix (\texttt{sql\_p\_work/experiment\_config.py}).
+``Value grounding'' is the question-matched database-value block; every
+configuration receives the full schema with keys. ``Proj.'' is
+pre-verification identifier normalization plus projection control. The LLM
+repair budget is three SQLCoder calls.}
+\label{tab:configs}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & Value & & & Det.\ schema & Det.\ semantic & LLM \\
+Mode & grounding & Planner & Proj. & repair & repair & repair \\
+\midrule
+A & -- & -- & -- & -- & -- & -- \\
+B & \checkmark & -- & -- & -- & -- & -- \\
+C & \checkmark & text & -- & -- & -- & -- \\
+C\_JSON & \checkmark & JSON & -- & -- & -- & -- \\
+D & \checkmark & text & \checkmark & \checkmark & \checkmark & -- \\
+E & \checkmark & text & \checkmark & \checkmark & \checkmark & \checkmark \\
+E\_JSON & \checkmark & JSON & \checkmark & \checkmark & \checkmark & \checkmark \\
+\textbf{E\_NO\_PLAN} & \checkmark & -- & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two details matter when reading the results. First, D turns on three things at
+once relative to C: projection control, schema repair and semantic repair. The
+C$\rightarrow$D difference measures that bundle, not a single rule. Second, in
+planner configurations the plan-level normalization, enforcement and repair
+(\cref{sec:planvalidation}) are always active. They belong to the planner and are
+not counted as SQL repairs.
+
+\subsection{Protocol}
+
+\paragraph{Controlled ablation.} All eight configurations were run on dev
+indices 0--99 within one frozen framework, so their differences reflect only the
+configuration switches.
+
+\paragraph{Full development evaluation.} E\_JSON and E\_NO\_PLAN were tied on the
+first 100 questions (71\% and 72\%), so both were run on all 1{,}034 questions.
+We did not run the other six configurations on the full set because each full
+run costs many GPU-hours.
+
+\paragraph{Ablation isolation.}
+During development, configurations A, B, C and C\_JSON were meant to have SQL
+repair disabled, but the evaluator reported deterministic repair successes for
+them. An executable-candidate path in the loop applied semantic repair without
+checking the configuration switch. We fixed this by gating every semantic repair
+call on \texttt{use\_deterministic\_semantic\_repair}. A 20-question isolation
+check then showed zero repaired, deterministic and LLM successes for A, B, C and
+C\_JSON. The first-100 results in this report were all produced after the fix.
+
+\paragraph{Resumable, chunked evaluation.}
+The cluster imposes time limits per allocation. E\_JSON finished all 1{,}034
+questions in one run. The E\_NO\_PLAN run was started over the whole set and
+was interrupted when its allocation ended, after 547 complete per-question
+records (indices 0--546) and before it printed its final summary. We added a
+\texttt{start\_index} argument to the evaluator (together with the existing
+\texttt{max\_samples}) and range reporting, and ran the remaining questions as
+three ranged jobs: 547--746 (200), 747--946 (200) and 947--1033 (87). The four
+chunks cover all 1{,}034 questions exactly once, and every record's database and
+question match the E\_JSON log at the same index. Each question is processed
+independently with greedy decoding, so chunking changes only scheduling. The
+counters of the interrupted chunk were rebuilt from its per-question records
+with the same logic the evaluator uses; applied to the twelve logs that do have
+a summary block, this reconstruction reproduces every printed counter exactly.
+The final numbers were obtained by \emph{summing raw counts} across chunks and
+dividing by 1{,}034, not by averaging chunk percentages.
+
+\paragraph{Provenance.}
+All numbers in \cref{sec:results,sec:failures} come from the 13 raw logs of the
+final runs, which are stored in \texttt{results/raw\_logs/} with SHA-256
+checksums. \texttt{scripts/verify\_results.py} checks that every count in the
+result tables equals both the log's printed summary and a recount from its
+per-question records.
+
+\paragraph{Hardware and software.}
+Runs used one NVIDIA A100 on ASU's Sol cluster with Python~3.10.21, PyTorch~2.13,
+Transformers~5.17.0, Accelerate~1.15.0 and sqlglot~30.20.0. Both models ran in
+float16.
+
+\paragraph{Statistics.}
+We report counts and percentages. We did not run significance tests or
+multiple seeds. Decoding is greedy, so repeated runs should give almost the same
+outputs.

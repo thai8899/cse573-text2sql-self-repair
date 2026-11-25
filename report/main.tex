@@ -1,0 +1,98 @@
+% CSE 573 Final Report
+% Compiles with pdfLaTeX + BibTeX (no shell escape). Overleaf: set the
+% main document to main.tex; the default compiler (pdfLaTeX) works.
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\graphicspath{{figures/}}
+\setlength{\emergencystretch}{2.5em}
+
+\definecolor{codebg}{HTML}{F6F6F4}
+\definecolor{codekw}{HTML}{1F4E9E}
+\lstdefinelanguage{SQLite}[]{SQL}{
+  morekeywords={INTERSECT,EXCEPT,LIMIT,EXISTS,NULLS,LAST},
+  sensitive=false
+}
+\lstset{
+  language=SQLite,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codekw}\bfseries,
+  backgroundcolor=\color{codebg},
+  frame=none,
+  columns=fullflexible,
+  breaklines=true,
+  breakatwhitespace=true,
+  showstringspaces=false,
+  xleftmargin=0.5em,
+  aboveskip=0.6em,
+  belowskip=0.6em
+}
+
+\newcommand{\mode}[1]{\texttt{#1}}
+\newcommand{\EX}{EX}
+
+\title{Failure-Aware Text-to-SQL:\\
+Schema Grounding, Execution Verification, Deterministic Repair,\\
+and an Intermediate-Representation Study}
+
+\author{
+Punarva Bettadamane Channabasappa \and
+Advait Kankati \and
+Venkatesh Medasani \and
+Harshinee Nadiminty \and
+Oluwafemi Omotowa\\[0.5em]
+\small CSE 573: Semantic Web Mining, Fall 2026\\
+\small School of Computing and Augmented Intelligence, Arizona State University
+}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\input{sections/00_abstract}
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_dataset_metrics}
+\input{sections/04_architecture}
+\input{sections/05_planning}
+\input{sections/06_repair}
+\input{sections/07_experimental_design}
+\input{sections/08_results}
+\input{sections/09_failure_analysis}
+\input{sections/10_discussion}
+\input{sections/11_limitations}
+\input{sections/12_future_work}
+\input{sections/13_conclusion}
+\input{sections/14_contributions}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\clearpage
+\appendix
+\input{sections/appendix}
+
+\end{document}

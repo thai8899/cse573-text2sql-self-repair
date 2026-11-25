@@ -1,0 +1,132 @@
+\section{Intermediate Logical Planning}
+\label{sec:planning}
+
+\subsection{Motivation and the textual E-TRC representation}
+
+Tuple relational calculus describes \emph{which} tuples belong in an answer
+without saying \emph{how} to compute them~\cite{codd1972relational}. Our proposal
+asked whether an LLM would make fewer SQL mistakes if it first wrote down the
+meaning of the question in such a declarative form. Pure TRC cannot express
+aggregation, grouping, ordering or limits, so we used an \emph{extended},
+TRC-inspired representation (``E-TRC''). In the implementation it is a
+structured logical plan with ten fixed fields. It is \textbf{not} a formal
+calculus expression, and we make no claims about its formal semantics.
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\small]
+TARGET: singer.Country, COUNT(*)
+TABLES: singer
+JOINS: NONE
+FILTERS: NONE
+GROUP: singer.Country
+HAVING: NONE
+ORDER: NONE
+LIMIT: NONE
+SET_OPERATION: NONE
+NOTES: NONE
+\end{lstlisting}
+
+The planner is Qwen2.5-1.5B-Instruct~\cite{qwen2025qwen25}. We chose a small
+instruction-tuned model so that it could share one GPU with SQLCoder. Its prompt
+uses Qwen's chat template and includes a compact schema catalog of exact
+\texttt{table.column} identifiers with keys and relationships (built by
+\texttt{plan\_schema.py}). It also includes a block of deterministic aggregate
+analysis from \texttt{aggregate\_intent.py}, which lists the aggregate functions,
+count entity, grouping phrase and ranking intent detected in the question.
+Decoding is greedy with at most 300 new tokens. SQLCoder still receives the full
+grounded schema, with the plan added as an extra prompt section.
+
+\subsection{Plan normalization, enforcement and validation}
+\label{sec:planvalidation}
+
+Early plans were often malformed. The model put SQL clauses inside fields
+(\texttt{GROUP: GROUP BY \dots}, \texttt{ORDER: ORDER BY \dots}), wrapped
+identifiers (\texttt{TABLES: TABLE(singer)}), copied field labels into values
+(\texttt{TARGET: TABLES:}), or dropped requested semantics such as
+\texttt{MIN}, \texttt{MAX}, \texttt{COUNT}, numeric filters and
+\texttt{DISTINCT}. We added four deterministic components, which run in this
+order:
+
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{PlanNormalizer} fixes \emph{format only} (for example
+\texttt{GROUP BY singer.Country} becomes \texttt{singer.Country}). It does not
+add missing semantics.
+\item \textbf{PlanEnforcer} restores requirements that the deterministic question
+analysis has already established. For example, if the question asks for the
+average, minimum and maximum age and the plan contains only
+\texttt{AVG(singer.Age)}, it adds \texttt{MIN(singer.Age)} and
+\texttt{MAX(singer.Age)}, reusing the column the planner already grounded. It
+never invents columns, joins, filters or ranking.
+\item \textbf{TRCValidator} checks structure and schema: all ten fields are
+present; there are no template placeholders, vague prose, or SQL clauses in
+\texttt{TABLES}; and every table and column exists (aliases declared in
+\texttt{TABLES} are allowed).
+\item \textbf{SemanticPlanValidator} checks high-confidence \emph{coverage}:
+explicitly requested aggregates appear in \texttt{TARGET}; grouped counts keep
+both \texttt{COUNT} and the group key; explicit \texttt{DISTINCT} intent is kept;
+and clear numeric comparisons are not dropped. Ordinary output columns are
+intentionally not checked, because mapping ``name'' to \texttt{stadium.Name}
+requires real semantic linking.
+\end{enumerate}
+
+If either validator reports errors, the planner gets its plan and the error list
+and is asked to repair it, for at most two rounds. Enforcement runs again after
+every repair. A plan is \emph{valid} only if both validators accept it. An
+invalid final plan is still passed to SQLCoder, together with the question and
+schema. This plan-level process is separate from SQL repair and runs whenever
+the planner is enabled.
+
+\paragraph{Structural validity is not semantic faithfulness.}
+A 20-question development study on the textual planner illustrates the central
+problem (\cref{tab:planstudy}). Without normalization no plan was valid, yet
+\EX{} was 65\%. Normalization raised validity to 90\% while \EX{} fell to 50\%.
+Adding semantic coverage checks cut validity to 50\%, because many
+well-formed plans had silently dropped part of the question. Enforcement then
+raised validity to 65\% and \EX{} to 55\%. Validity and accuracy moved
+independently: a plan can satisfy every structural rule and still omit a
+requested aggregate, filter or \texttt{DISTINCT}. A downstream SQL generator that
+trusts such a plan is steered away from the question. This sample is very small,
+so we treat it as a qualitative finding.
+
+\begin{table}[t]
+\centering
+\caption{Development study of the textual planner on 20 Spider dev questions
+(an earlier pipeline version). Validity counts plans accepted by the validators
+active at that stage.}
+\label{tab:planstudy}
+\begin{tabular}{lrr}
+\toprule
+Stage & Valid plans & \EX{} \\
+\midrule
+Raw planner output (no normalization) & 0\% & 65\% \\
++ PlanNormalizer & 90\% & 50\% \\
++ semantic coverage validation & 50\% & 50\% \\
++ PlanEnforcer & 65\% & 55\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Structured JSON follow-up}
+\label{sec:json}
+
+After our presentation, the instructor suggested that the rigid ten-line text
+format might itself cause semantic loss. The suggested path had four steps:
+(1) replace the textual plan with structured JSON, (2) fine-tune the planner
+with supervised learning, (3) apply preference optimization (DPO) with hard
+negatives from failed plans, and (4) if chaining models still compounds errors,
+consider removing the planner. \textbf{We implemented step (1) only.} Steps (2)
+and (3) are future work (\cref{sec:future}). Step (4) corresponds to the
+\mode{E\_NO\_PLAN} configuration, which we evaluated.
+
+In JSON mode the planner is asked for one JSON object with keys
+\texttt{target}, \texttt{tables}, \texttt{joins}, \texttt{filters},
+\texttt{group\_by}, \texttt{having}, \texttt{order\_by}, \texttt{limit},
+\texttt{set\_operation} and \texttt{notes}. Lists are used for multi-valued
+fields, \texttt{null} for unused scalars, and filters and joins may be strings or
+objects. The output is parsed with a JSON parser (falling back to the outermost
+braces). Object items such as \texttt{\{"aggregate": "COUNT", "argument": "*"\}}
+are rendered to strings, and the result is mapped onto the same ten fields. From
+that point the pipeline is identical to the textual mode: the same normalizer,
+enforcer, validators and repair loop, and the same canonical text rendering in
+SQLCoder's prompt. The JSON variant therefore changes \emph{what the planner has
+to produce}, not what SQLCoder reads. An unparseable plan falls back to an
+all-\texttt{NONE} plan and is then repaired like any invalid plan.

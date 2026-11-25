@@ -1,0 +1,20 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+We built a modular, failure-aware Text-to-SQL system and used controlled
+ablations to measure what each component contributes. In our experiments,
+reliability came mainly from grounding the model in the actual database,
+executing every candidate, and repairing failures with deterministic rules when
+the evidence supported a fix, with a small LLM repair budget as a fallback. A
+separate planning model did not help. Our original textual E-TRC representation
+reduced execution accuracy. Replacing it with structured JSON substantially
+improved both plan validity and downstream accuracy, which shows how much an
+intermediate representation's form matters. On the complete 1{,}034-question
+Spider development set, however, the simpler pipeline without a planner reached
+the best result: 61.90\% execution accuracy (640/1{,}034), compared with 57.83\%
+(598/1{,}034) for the JSON-planner variant. Beyond its 583 first-pass successes,
+the final system reached 57 more correct answers through repair. Explicit
+intermediate reasoning depends on the planner faithfully preserving the question,
+which neither validity checks nor format changes alone could guarantee.
+Schema-grounded verification and targeted recovery proved to be the more robust
+route to reliable Text-to-SQL in our setting.

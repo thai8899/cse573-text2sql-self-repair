@@ -1,0 +1,50 @@
+\section{Dataset and Evaluation Metrics}
+\label{sec:dataset}
+
+\paragraph{Spider~1.0.}
+The benchmark contains 10{,}181 questions and 5{,}693 unique SQL queries over 200
+databases covering 138 domains~\cite{yu2018spider}. We evaluate on the public
+development split, which has 1{,}034 questions over 20 SQLite databases that do
+not appear in the training split. We do not use the hidden test set. No Spider
+data was used for training: both models are used as released.
+
+\paragraph{Evaluation subsets.}
+\emph{First-100}: dev indices 0--99, used for the controlled ablation. In
+dev-file order these questions come from only three databases
+(\texttt{concert\_singer}: 45, \texttt{pets\_1}: 42, \texttt{car\_1}: 13).
+\emph{Full dev}: all 1{,}034 questions, used for the final comparison.
+
+\subsection{Metrics}
+\label{sec:metrics}
+
+All metrics are computed per question by the project's evaluator
+(\texttt{run\_eval.py}).
+
+\begin{description}[leftmargin=1.2em,style=unboxed]
+\item[Execution accuracy (\EX).] The predicted and gold SQL are executed against
+the read-only SQLite database. A prediction matches if both execute, they are
+either both empty or both non-empty, and their first rows have the same number of
+columns. When the gold SQL contains \texttt{ORDER BY}, the rows must be equal as
+ordered lists. Otherwise they are compared as multisets, which ignores row order
+but keeps duplicates. This is a local implementation, not Spider's official
+evaluation script or test-suite evaluation~\cite{zhong2020testsuite}.
+\item[First-pass success.] A match for which no deterministic repair changed the
+SQL and no LLM repair call was made. In configurations with projection control,
+the first-pass query has already been through pre-verification normalization
+(\cref{sec:prenorm}).
+\item[Success after repair.] A match for which at least one deterministic repair
+changed the SQL or at least one LLM repair call was made.
+First-pass and repaired successes partition the matches.
+\item[Deterministic / LLM repair successes.] Matches that involved each kind of
+repair. A question can involve both, so these counts overlap and are never added.
+The LLM counter records repair \emph{calls}, including calls that returned the
+same SQL.
+\item[Runtime failure.] The final predicted SQL raised an SQLite error, or the
+pipeline raised an exception.
+\item[Column-width mismatch.] Both queries returned rows, but with different
+numbers of columns.
+\item[Plan validity] (planner configurations). The share of questions whose final
+plan passes both structural/schema validation and semantic-coverage validation
+(\cref{sec:planvalidation}), along with the number of questions that needed at
+least one planner repair round.
+\end{description}

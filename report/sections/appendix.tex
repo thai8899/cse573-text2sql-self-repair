@@ -1,0 +1,140 @@
+\section{Reproducibility Commands}
+\label{app:repro}
+
+Full instructions, including ASU Sol specifics, are in the repository
+\texttt{README.md}. The essential commands are:
+
+\begin{lstlisting}[language=bash]
+# Environment (tested: Python 3.10.21)
+conda env create -f environment.yml && conda activate text2sql
+python scripts/check_setup.py           # packages, CUDA, Spider layout
+
+# Spider 1.0 from https://yale-lily.github.io/spider, then:
+ln -s /path/to/spider spider            # needs spider/dev.json, spider/database/
+
+# Demo (final E_NO_PLAN pipeline)
+python demo.py
+
+# 20-question evaluation
+python scripts/run_experiment.py --experiment E_NO_PLAN --max-samples 20
+
+# Resumable full evaluation in chunks; combine raw counts
+python scripts/run_experiment.py --experiment E_NO_PLAN \
+    --start-index 547 --max-samples 200 2>&1 | tee logs/E_NO_PLAN_547_746.log
+python scripts/analyze_log.py logs/E_NO_PLAN_*.log
+
+# Result checks, figures and tables for this report
+python scripts/verify_results.py
+python scripts/make_figures.py
+\end{lstlisting}
+
+\section{Demo Walkthrough}
+\label{app:demo}
+
+\texttt{demo.py} loads SQLCoder-7B-2 once and runs the E\_NO\_PLAN pipeline on
+four preset questions from \texttt{concert\_singer} and on custom questions. The
+questions are preset, but every SQL query is generated live. For each run the
+demo prints the database, question, pipeline, initial SQL, repair trace
+(deterministic schema, deterministic semantic, or bounded LLM steps, each with
+its candidate SQL), final SQL, execution result with up to ten rows, the
+pipeline status, whether the final SQL is executable, and the repair counters.
+
+\begin{enumerate}[leftmargin=1.4em]
+\item \emph{First-pass success:} ``What is the average and maximum capacities for
+all stadiums?''
+\item \emph{Deterministic schema repair:} ``What are the locations and names of
+all stations with capacity between 5000 and 10000?''
+\begin{lstlisting}
+-- initial (fails: no such table: station)
+SELECT s.location, s.name FROM station s
+WHERE s.capacity BETWEEN 5000 AND 10000;
+-- after deterministic schema repair
+SELECT s.Location, s.Name FROM stadium s
+WHERE s.Capacity BETWEEN 5000 AND 10000;
+\end{lstlisting}
+\item \emph{Deterministic semantic repair:} ``Show countries where a singer above
+age 40 and a singer below 30 are from.''
+\begin{lstlisting}
+-- initial (executes, but no single singer satisfies both bounds)
+SELECT s.Country FROM singer s WHERE s.Age > 40 AND s.Age < 30;
+-- after population_bounds_to_intersect
+SELECT s.Country FROM singer s WHERE s.Age > 40
+INTERSECT
+SELECT s.Country FROM singer s WHERE s.Age < 30;   -- returns France
+\end{lstlisting}
+\item \emph{Bounded LLM fallback:} ``What are the names of the stadiums without
+any concerts?'' The final SQL executes and returns four stadiums, but the
+pipeline status can be \emph{failed}, because the deterministic detector does not
+accept every valid anti-join form. The demo therefore reports pipeline status
+and executability separately.
+\end{enumerate}
+
+\section{SQL Generation and Repair Prompts}
+\label{app:prompts}
+
+Generation prompt (abridged from \texttt{sql\_synthesizer.py}). The
+\texttt{Logical Plan} section is empty when no planner is used.
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+### Task
+Generate ONE SQLite query.
+Rules:
+- Use ONLY exact schema identifiers.
+- TARGET is the exact SELECT list. Preserve TARGET order exactly.
+- Use only required tables; join through the schema; no unrelated joins/filters.
+- Use DISTINCT when the plan says YES. Preserve INTERSECT / UNION / EXCEPT.
+- "both A and B" means the same requested entity satisfies both.
+- For exclusion use EXCEPT, NOT EXISTS, NOT IN, or anti-join.
+- Use LIKE, not ILIKE. Do not use PostgreSQL :: casts. Return SQL only.
+### Schema
+{grounded schema: TABLE blocks, FOREIGN KEYS, RELEVANT DATABASE VALUES}
+### Logical Plan
+{ten-field plan or empty}
+### Question
+{question}
+### SQL
+\end{lstlisting}
+
+Repair prompt (abridged from \texttt{orchestrator.py}):
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+### Task
+Repair the failed SQLite query. Make the smallest correction necessary.
+### Question / ### Logical Plan / ### Database Schema
+### Failed SQL / ### Error Type / ### Error / Semantic Feedback
+### Schema Analysis   (column owners and join paths for schema errors)
+### Rules
+- Use only exact schema identifiers. Preserve requested projection order.
+- "both A and B": same entity satisfies BOTH; not IN(A,B).
+- Separate populations may require INTERSECT.
+- Entity-level absence: NOT EXISTS / NOT IN / EXCEPT / anti-join.
+- Aggregate ranking requires GROUP BY before ORDER BY aggregate.
+- Remove unnecessary one-to-many joins.
+- Do not undo an already-correct INTERSECT or anti-membership construction.
+### Corrected SQL
+\end{lstlisting}
+
+\section{Proposed Versus Implemented}
+\label{app:proposal}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Components from the project proposal and their final status.}
+\label{tab:proposal}
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}p{2.6cm}X@{}}
+\toprule
+Proposed & Status & Note \\
+\midrule
+Schema linking with BM25 / embedding table pruning & Not implemented & Full schema + value grounding instead \\
+E-TRC planner with Llama-3.1-8B-Instruct & Changed & Qwen2.5-1.5B-Instruct; ten-field plan, text and JSON \\
+SQL synthesis with SQLCoder-7B-2 & Implemented & Greedy decoding \\
+Execution verifier & Implemented & Read-only execution + error classification; semantic checks added \\
+Self-repair, $k=3$ & Implemented & Deterministic repair first, then $\le 3$ LLM calls \\
+Exact set match (EM) metric & Not reported & \EX{} only \\
+BIRD subset evaluation & Not done & Future work \\
+Ablations (no planner; no repair) & Implemented & Eight-configuration matrix \\
+SFT / DPO planner training & Not implemented & Future work (instructor suggestion) \\
+\bottomrule
+\end{tabularx}
+\end{table}
