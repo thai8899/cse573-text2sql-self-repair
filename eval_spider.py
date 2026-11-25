@@ -129,6 +129,13 @@ def evaluate_spider(
     with open(dev_json_path, "r", encoding="utf-8") as f:
         all_data = json.load(f)
 
+    if start_index < 0:
+        raise ValueError("start_index must be >= 0")
+    if start_index >= len(all_data):
+        raise ValueError(
+            f"start_index={start_index} is outside the dataset of size {len(all_data)}."
+        )
+
     end_index = min(start_index + max_samples, len(all_data))
     dev_data = all_data[start_index:end_index]
 
@@ -144,6 +151,7 @@ def evaluate_spider(
 
     print("\n" + "=" * 72, flush=True)
     print(f" Starting Spider Benchmark Evaluation ({len(dev_data)} Samples)", flush=True)
+    print(f" Sample Range: {start_index}..{end_index - 1}", flush=True)
     print("=" * 72 + "\n", flush=True)
 
     for local_i, sample in enumerate(dev_data):
