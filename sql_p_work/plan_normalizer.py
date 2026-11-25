@@ -185,7 +185,7 @@ class PlanNormalizer:
     @classmethod
     def _field_label_pattern(
         cls,
-    ) -> re.Pattern:
+    ):
 
         names = "|".join(
             re.escape(field)

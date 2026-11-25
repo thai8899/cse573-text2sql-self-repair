@@ -1,6 +1,10 @@
 import logging
 from typing import Dict, Any, List, Optional
 
+from .experiment_config import (
+    ExperimentConfig,
+    get_experiment,
+)
 from .schema_linker import SchemaLinker
 from .schema_repair import DeterministicSchemaRepair
 from .projection_enforcer import ProjectionEnforcer
@@ -64,7 +68,20 @@ class Text2SQLOrchestrator:
         planner_runner=None,
         max_retries: int = 3,
         enable_semantic_verifier: bool = True,
+        experiment="E",
     ):
+
+        if isinstance(
+            experiment,
+            ExperimentConfig,
+        ):
+            self.experiment = experiment
+        else:
+            self.experiment = (
+                get_experiment(
+                    experiment
+                )
+            )
 
         self.schema_linker = (
             SchemaLinker()
@@ -128,7 +145,8 @@ class Text2SQLOrchestrator:
 
         self.trc_generator = (
             TRCGenerator(
-                effective_planner_runner
+                effective_planner_runner,
+                plan_format=self.experiment.plan_format,
             )
         )
 
@@ -810,6 +828,70 @@ Make the smallest correction necessary.
             plan_repairs,
         )
 
+    def _empty_plan_state(
+        self,
+    ):
+        """
+        Return a neutral plan state for configurations where the
+        E-TRC planner is disabled.
+        """
+
+        class EmptyPlanValidation:
+            is_valid = None
+            errors = []
+
+        return (
+            "",
+            EmptyPlanValidation(),
+            0,
+        )
+
+    def _schema_for_experiment(
+        self,
+        nl_query: str,
+        db_path: str,
+    ) -> str:
+        """
+        Produce schema context according to the experiment.
+
+        B-E use the project's question-aware schema extraction.
+        A still receives schema information because SQLCoder requires
+        a database schema, but the question-aware value/linking signal
+        is removed by passing an empty question to the same extractor.
+        This keeps serialization infrastructure constant while
+        removing question-conditioned grounding.
+        """
+
+        if self.experiment.use_schema_grounding:
+            return self.schema_linker.extract_schema(
+                db_path,
+                nl_query,
+            )
+
+        return self.schema_linker.extract_schema(
+            db_path,
+            "",
+        )
+
+    def _maybe_normalize_candidate(
+        self,
+        sql: str,
+        db_path: str,
+        trc_expression: str,
+        nl_query: str,
+    ) -> str:
+        if not (
+            self.experiment.use_projection_control
+        ):
+            return sql
+
+        return self._normalize_candidate(
+            sql,
+            db_path,
+            trc_expression,
+            nl_query,
+        )
+
     # ============================================================
     # Main processing
     # ============================================================
@@ -825,10 +907,9 @@ Make the smallest correction necessary.
         # --------------------------------------------------------
 
         schema_ontology = (
-            self.schema_linker
-            .extract_schema(
-                db_path,
+            self._schema_for_experiment(
                 nl_query,
+                db_path,
             )
         )
 
@@ -836,57 +917,64 @@ Make the smallest correction necessary.
         # 2. Generate + validate logical plan
         # --------------------------------------------------------
 
-        # --------------------------------------------------------
-        # Planner-specific schema.
-        #
-        # SQLCoder continues receiving schema_ontology.
-        # The planner receives a compact exact schema catalog.
-        # --------------------------------------------------------
-        planner_schema = (
-            self.plan_schema_builder
-            .build(
-                db_path
-            )
-        )
-
-        aggregate_context = (
-            self.aggregate_intent
-            .planner_context(
-                nl_query
-            )
-        )
-
-        (
-            trc_expression,
-            trc_validation,
-            plan_repairs,
-        ) = (
-            self._generate_validated_plan(
-                nl_query=nl_query,
-                db_path=db_path,
-                schema_ontology=planner_schema,
-                aggregate_context=aggregate_context,
-                max_plan_repairs=2,
-            )
-        )
-
-        if trc_validation.is_valid:
-            logger.info(
-                "Logical plan validated successfully."
-            )
-        else:
-            logger.warning(
-                "Logical plan remains invalid after %d repair(s): %s",
-                plan_repairs,
-                self.trc_validator
-                .feedback_text(
-                    trc_validation
+        if self.experiment.use_plan:
+            # ----------------------------------------------------
+            # Planner-specific schema.
+            #
+            # SQLCoder continues receiving schema_ontology.
+            # The planner receives a compact exact schema catalog.
+            # ----------------------------------------------------
+            planner_schema = (
+                self.plan_schema_builder
+                .build(
+                    db_path
                 )
-                .replace(
-                    "\n",
-                    " | ",
-                ),
             )
+
+            aggregate_context = (
+                self.aggregate_intent
+                .planner_context(
+                    nl_query
+                )
+            )
+
+            (
+                trc_expression,
+                trc_validation,
+                plan_repairs,
+            ) = (
+                self._generate_validated_plan(
+                    nl_query=nl_query,
+                    db_path=db_path,
+                    schema_ontology=planner_schema,
+                    aggregate_context=aggregate_context,
+                    max_plan_repairs=2,
+                )
+            )
+
+            if trc_validation.is_valid:
+                logger.info(
+                    "Logical plan validated successfully."
+                )
+            else:
+                logger.warning(
+                    "Logical plan remains invalid after %d repair(s): %s",
+                    plan_repairs,
+                    self.trc_validator
+                    .feedback_text(
+                        trc_validation
+                    )
+                    .replace(
+                        "\n",
+                        " | ",
+                    ),
+                )
+        else:
+            (
+                trc_expression,
+                trc_validation,
+                plan_repairs,
+            ) = self._empty_plan_state()
 
         # --------------------------------------------------------
         # 3. Initial SQL generation
@@ -911,7 +999,7 @@ Make the smallest correction necessary.
         # --------------------------------------------------------
 
         sql_candidate = (
-            self._normalize_candidate(
+            self._maybe_normalize_candidate(
                 sql_candidate,
                 db_path,
                 trc_expression,
@@ -945,52 +1033,56 @@ Make the smallest correction necessary.
         # 5. Initial deterministic semantic repair
         # --------------------------------------------------------
 
-        (
-            repaired_semantic_sql,
-            semantic_changed,
-            semantic_reason,
-        ) = (
-            self._apply_semantic_repair(
-                sql_candidate,
-                nl_query,
-                db_path,
-                trc_expression,
-            )
-        )
-
-        if semantic_changed:
-
-            logger.warning(
-                "Applied deterministic semantic repair: %s",
+        if (
+            self.experiment
+            .use_deterministic_semantic_repair
+        ):
+            (
+                repaired_semantic_sql,
+                semantic_changed,
                 semantic_reason,
+            ) = (
+                self._apply_semantic_repair(
+                    sql_candidate,
+                    nl_query,
+                    db_path,
+                    trc_expression,
+                )
             )
 
-            sql_candidate = (
-                repaired_semantic_sql
-            )
-
-            semantic_repairs += 1
-
-            # Protect immediately if it executes and the targeted
-            # deterministic violation is gone.
-            if self._candidate_is_protectable(
-                sql_candidate,
-                nl_query,
-                db_path,
-            ):
-
-                protected_sql = (
-                    sql_candidate
-                )
-
-                protected_reason = (
-                    semantic_reason
-                )
+            if semantic_changed:
 
                 logger.warning(
-                    "Protected deterministic semantic repair: %s",
+                    "Applied deterministic semantic repair: %s",
                     semantic_reason,
                 )
+
+                sql_candidate = (
+                    repaired_semantic_sql
+                )
+
+                semantic_repairs += 1
+
+                # Protect immediately if it executes and the targeted
+                # deterministic violation is gone.
+                if self._candidate_is_protectable(
+                    sql_candidate,
+                    nl_query,
+                    db_path,
+                ):
+
+                    protected_sql = (
+                        sql_candidate
+                    )
+
+                    protected_reason = (
+                        semantic_reason
+                    )
+
+                    logger.warning(
+                        "Protected deterministic semantic repair: %s",
+                        semantic_reason,
+                    )
 
         # ========================================================
         # Verification / repair loop
@@ -1024,59 +1116,66 @@ Make the smallest correction necessary.
             ]:
 
                 # ------------------------------------------------
-                # Try one additional deterministic semantic repair.
+                # Try one additional deterministic semantic repair
+                # only when this experiment enables SQL-level
+                # deterministic semantic repair.
                 # ------------------------------------------------
 
-                (
-                    next_semantic_sql,
-                    next_semantic_changed,
-                    next_semantic_reason,
-                ) = (
-                    self._apply_semantic_repair(
-                        sql_candidate,
-                        nl_query,
-                        db_path,
-                        trc_expression,
-                    )
-                )
-
                 if (
-                    next_semantic_changed
-                    and next_semantic_sql
-                    not in seen_sql
+                    self.experiment
+                    .use_deterministic_semantic_repair
                 ):
-
-                    logger.warning(
-                        "Applied deterministic semantic repair: %s",
+                    (
+                        next_semantic_sql,
+                        next_semantic_changed,
                         next_semantic_reason,
+                    ) = (
+                        self._apply_semantic_repair(
+                            sql_candidate,
+                            nl_query,
+                            db_path,
+                            trc_expression,
+                        )
                     )
 
-                    sql_candidate = (
-                        next_semantic_sql
-                    )
-
-                    semantic_repairs += 1
-
-                    if self._candidate_is_protectable(
-                        sql_candidate,
-                        nl_query,
-                        db_path,
+                    if (
+                        next_semantic_changed
+                        and next_semantic_sql
+                        and next_semantic_sql
+                        not in seen_sql
                     ):
 
-                        protected_sql = (
-                            sql_candidate
-                        )
-
-                        protected_reason = (
-                            next_semantic_reason
-                        )
-
                         logger.warning(
-                            "Protected deterministic semantic repair: %s",
+                            "Applied deterministic semantic repair: %s",
                             next_semantic_reason,
                         )
 
-                    continue
+                        sql_candidate = (
+                            next_semantic_sql
+                        )
+
+                        semantic_repairs += 1
+
+                        if self._candidate_is_protectable(
+                            sql_candidate,
+                            nl_query,
+                            db_path,
+                        ):
+
+                            protected_sql = (
+                                sql_candidate
+                            )
+
+                            protected_reason = (
+                                next_semantic_reason
+                            )
+
+                            logger.warning(
+                                "Protected deterministic semantic repair: %s",
+                                next_semantic_reason,
+                            )
+
+                        continue
 
                 # ------------------------------------------------
                 # If this is a protected deterministic candidate,
@@ -1137,6 +1236,12 @@ Make the smallest correction necessary.
                         ),
                         "protected_repair": (
                             protected_reason
+                        ),
+                        "experiment": (
+                            self.experiment.key
+                        ),
+                        "experiment_name": (
+                            self.experiment.name
                         ),
                         "error": None,
                         "row_count": (
@@ -1205,6 +1310,12 @@ Make the smallest correction necessary.
                         "protected_repair": (
                             protected_reason
                         ),
+                        "experiment": (
+                            self.experiment.key
+                        ),
+                        "experiment_name": (
+                            self.experiment.name
+                        ),
                         "error": None,
                         "row_count": (
                             len(rows)
@@ -1267,7 +1378,11 @@ Make the smallest correction necessary.
                 # A. Deterministic schema repair
                 # ------------------------------------------------
 
-                if error_type == "schema":
+                if (
+                    error_type == "schema"
+                    and self.experiment
+                    .use_deterministic_schema_repair
+                ):
 
                     (
                         repaired_sql,
@@ -1287,7 +1402,7 @@ Make the smallest correction necessary.
                     if changed:
 
                         repaired_sql = (
-                            self._normalize_candidate(
+                            self._maybe_normalize_candidate(
                                 repaired_sql,
                                 db_path,
                                 trc_expression,
@@ -1317,61 +1432,71 @@ Make the smallest correction necessary.
                 # B. Deterministic semantic/runtime repair
                 # ------------------------------------------------
 
-                (
-                    repaired_semantic_sql,
-                    semantic_changed,
-                    semantic_reason,
-                ) = (
-                    self._apply_semantic_repair(
-                        sql_candidate,
-                        nl_query,
-                        db_path,
-                        trc_expression,
-                    )
-                )
-
                 if (
-                    semantic_changed
-                    and repaired_semantic_sql
-                    and repaired_semantic_sql
-                    not in seen_sql
+                    self.experiment
+                    .use_deterministic_semantic_repair
                 ):
-
-                    logger.warning(
-                        "Applied deterministic semantic repair: %s",
+                    (
+                        repaired_semantic_sql,
+                        semantic_changed,
                         semantic_reason,
+                    ) = (
+                        self._apply_semantic_repair(
+                            sql_candidate,
+                            nl_query,
+                            db_path,
+                            trc_expression,
+                        )
                     )
 
-                    sql_candidate = (
-                        repaired_semantic_sql
-                    )
-
-                    semantic_repairs += 1
-
-                    if self._candidate_is_protectable(
-                        sql_candidate,
-                        nl_query,
-                        db_path,
+                    if (
+                        semantic_changed
+                        and repaired_semantic_sql
+                        and repaired_semantic_sql
+                        not in seen_sql
                     ):
 
-                        protected_sql = (
-                            sql_candidate
-                        )
-
-                        protected_reason = (
-                            semantic_reason
-                        )
-
                         logger.warning(
-                            "Protected deterministic semantic repair: %s",
+                            "Applied deterministic semantic repair: %s",
                             semantic_reason,
                         )
 
-                    continue
+                        sql_candidate = (
+                            repaired_semantic_sql
+                        )
+
+                        semantic_repairs += 1
+
+                        if self._candidate_is_protectable(
+                            sql_candidate,
+                            nl_query,
+                            db_path,
+                        ):
+
+                            protected_sql = (
+                                sql_candidate
+                            )
+
+                            protected_reason = (
+                                semantic_reason
+                            )
+
+                            logger.warning(
+                                "Protected deterministic semantic repair: %s",
+                                semantic_reason,
+                            )
+
+                        continue
 
             # ====================================================
             # LLM repair budget
             # ====================================================
+
+            if not (
+                self.experiment
+                .use_llm_repair
+            ):
+                break
 
             if (
                 llm_repairs
@@ -1419,7 +1544,7 @@ Make the smallest correction necessary.
             )
 
             llm_candidate = (
-                self._normalize_candidate(
+                self._maybe_normalize_candidate(
                     llm_candidate,
                     db_path,
                     trc_expression,
@@ -1568,6 +1693,12 @@ Make the smallest correction necessary.
                     "protected_repair": (
                         protected_reason
                     ),
+                    "experiment": (
+                        self.experiment.key
+                    ),
+                    "experiment_name": (
+                        self.experiment.name
+                    ),
                     "error": None,
                     "row_count": (
                         len(rows)
@@ -1613,6 +1744,12 @@ Make the smallest correction necessary.
             ),
             "protected_repair": (
                 protected_reason
+            ),
+            "experiment": (
+                self.experiment.key
+            ),
+            "experiment_name": (
+                self.experiment.name
             ),
             "error": (
                 last_error

@@ -12,6 +12,10 @@ from transformers import (
     AutoTokenizer,
 )
 
+from sql_p_work.experiment_config import (
+    get_experiment,
+)
+
 from sql_p_work.orchestrator import (
     Text2SQLOrchestrator,
 )
@@ -322,12 +326,14 @@ def evaluate_spider(
         "spider/database"
     ),
     max_samples=1034,
+    start_index=0,
     sql_model_name=(
         "defog/sqlcoder-7b-2"
     ),
     planner_model_name=(
         "Qwen/Qwen2.5-1.5B-Instruct"
     ),
+    experiment="E",
 ):
     """
     Evaluate the hybrid planner + SQL specialist architecture.
@@ -338,6 +344,12 @@ def evaluate_spider(
     SQL synthesis / repair:
         SQLCoder-7B-2
     """
+
+    experiment_config = (
+        get_experiment(
+            experiment
+        )
+    )
 
     if not os.path.exists(
         dev_json_path
@@ -359,13 +371,44 @@ def evaluate_spider(
         "r",
     ) as file:
 
-        dev_data = (
+        all_dev_data = (
             json.load(
                 file
-            )[
-                :max_samples
-            ]
+            )
         )
+
+    # ============================================================
+    # Evaluation range
+    # ============================================================
+
+    if start_index < 0:
+        raise ValueError(
+            "start_index must be >= 0"
+        )
+
+    if start_index >= len(
+        all_dev_data
+    ):
+        raise ValueError(
+            (
+                f"start_index={start_index} "
+                f"is outside the dataset "
+                f"of size {len(all_dev_data)}."
+            )
+        )
+
+    end_index = min(
+        start_index + max_samples,
+        len(
+            all_dev_data
+        ),
+    )
+
+    dev_data = (
+        all_dev_data[
+            start_index:end_index
+        ]
+    )
 
     # ============================================================
     # Load SQL specialist first.
@@ -378,20 +421,26 @@ def evaluate_spider(
     )
 
     # ============================================================
-    # Load lightweight planner.
+    # Load lightweight planner only when the experiment needs it.
     # ============================================================
 
-    planner_runner = (
-        PlannerHFRunner(
-            planner_model_name
+    planner_runner = None
+
+    if (
+        experiment_config.use_plan
+    ):
+        planner_runner = (
+            PlannerHFRunner(
+                planner_model_name
+            )
         )
-    )
 
     orchestrator = (
         Text2SQLOrchestrator(
             model_runner=sql_runner,
             planner_runner=planner_runner,
             max_retries=3,
+            experiment=experiment_config,
         )
     )
 
@@ -401,6 +450,7 @@ def evaluate_spider(
     repaired_successes = 0
 
     deterministic_repair_successes = 0
+    llm_repair_successes = 0
 
     empty_predictions = 0
     runtime_failures = 0
@@ -410,6 +460,7 @@ def evaluate_spider(
     valid_plans = 0
     repaired_plans = 0
     invalid_final_plans = 0
+    plan_evaluated = 0
 
     total_eval = 0
 
@@ -429,7 +480,30 @@ def evaluate_spider(
 
     print(
         (
-            f" Planner: {planner_model_name}"
+            f" Sample Range: "
+            f"{start_index}.."
+            f"{end_index - 1}"
+        ),
+        flush=True,
+    )
+
+    print(
+        (
+            f" Experiment: "
+            f"{experiment_config.key} — "
+            f"{experiment_config.name}"
+        ),
+        flush=True,
+    )
+
+    print(
+        (
+            " Planner: "
+            + (
+                planner_model_name
+                if experiment_config.use_plan
+                else "DISABLED"
+            )
         ),
         flush=True,
     )
@@ -574,9 +648,11 @@ def evaluate_spider(
 
         if trc_valid is True:
             valid_plans += 1
+            plan_evaluated += 1
 
         elif trc_valid is False:
             invalid_final_plans += 1
+            plan_evaluated += 1
 
         if plan_repairs > 0:
             repaired_plans += 1
@@ -737,6 +813,9 @@ def evaluate_spider(
 
                     deterministic_repair_successes += 1
 
+                if llm_repairs > 0:
+                    llm_repair_successes += 1
+
             print(
                 "--> Result: SUCCESS (EX Match)",
                 flush=True,
@@ -847,10 +926,10 @@ def evaluate_spider(
 
     plan_validity = (
         valid_plans
-        / total_eval
+        / plan_evaluated
         * 100
-        if total_eval
-        else 0.0
+        if plan_evaluated
+        else None
     )
 
     print(
@@ -921,6 +1000,14 @@ def evaluate_spider(
 
     print(
         (
+            " LLM Repair Successes:   "
+            f"{llm_repair_successes}"
+        ),
+        flush=True,
+    )
+
+    print(
+        (
             f" Empty Predictions:       "
             f"{empty_predictions}"
         ),
@@ -956,14 +1043,20 @@ def evaluate_spider(
         flush=True,
     )
 
-    print(
-        (
-            f" Valid Final Plans:       "
-            f"{valid_plans} "
-            f"({plan_validity:.2f}%)"
-        ),
-        flush=True,
-    )
+    if plan_evaluated:
+        print(
+            (
+                f" Valid Final Plans:       "
+                f"{valid_plans} "
+                f"({plan_validity:.2f}%)"
+            ),
+            flush=True,
+        )
+    else:
+        print(
+            " Valid Final Plans:       N/A",
+            flush=True,
+        )
 
     print(
         (
@@ -973,13 +1066,19 @@ def evaluate_spider(
         flush=True,
     )
 
-    print(
-        (
-            f" Invalid Final Plans:     "
-            f"{invalid_final_plans}"
-        ),
-        flush=True,
-    )
+    if plan_evaluated:
+        print(
+            (
+                f" Invalid Final Plans:     "
+                f"{invalid_final_plans}"
+            ),
+            flush=True,
+        )
+    else:
+        print(
+            " Invalid Final Plans:     N/A",
+            flush=True,
+        )
 
     print(
         "=" * 60

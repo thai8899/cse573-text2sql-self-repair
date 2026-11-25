@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Dict
 
@@ -50,6 +51,7 @@ class TRCGenerator:
     def __init__(
         self,
         model_runner,
+        plan_format: str = "text",
     ):
 
         self.model_runner = (
@@ -58,6 +60,11 @@ class TRCGenerator:
 
         self.normalizer = (
             PlanNormalizer()
+        )
+        self.plan_format = (
+            "json"
+            if str(plan_format).strip().lower() == "json"
+            else "text"
         )
 
     # ============================================================
@@ -792,6 +799,196 @@ Do not place one logical-plan field label inside another field.
         )
 
     # ============================================================
+    # JSON representation
+    # ============================================================
+
+    def _build_json_prompt(
+        self,
+        nl_query: str,
+        schema_ontology: str,
+        aggregate_context: str = "",
+    ) -> str:
+        return f"""### Database Schema
+
+{schema_ontology}
+
+### Question
+
+{nl_query}
+
+### Deterministic Aggregate Analysis
+
+{aggregate_context or "NONE"}
+
+Create the smallest complete JSON logical plan that answers the question.
+Use only exact table and column identifiers from the schema.
+Do not invent tables, columns, aliases, or SQL syntax.
+Preserve every explicitly requested aggregate.
+
+Return exactly one valid JSON object with this shape:
+
+{{
+  "target": [
+    "exact.schema.Column",
+    "COUNT(*)"
+  ],
+  "tables": ["exact_table"],
+  "joins": [],
+  "filters": [],
+  "group_by": [],
+  "having": [],
+  "order_by": [],
+  "limit": null,
+  "set_operation": null,
+  "notes": []
+}}
+
+Use null for an unused limit or set operation.
+Use empty arrays for unused fields.
+Filters and joins may be strings or objects.
+TARGET contains only values requested in the final answer.
+
+Return JSON only. Do not include markdown fences or explanation."""
+
+    def _build_json_repair_prompt(
+        self,
+        nl_query: str,
+        schema_ontology: str,
+        bad_plan: str,
+        validation_feedback: str,
+        aggregate_context: str = "",
+    ) -> str:
+        return f"""### Database Schema
+
+{schema_ontology}
+
+### Question
+
+{nl_query}
+
+### Deterministic Aggregate Analysis
+
+{aggregate_context or "NONE"}
+
+### Invalid JSON Logical Plan
+
+{bad_plan or "EMPTY"}
+
+### Validation Errors
+
+{validation_feedback}
+
+Repair the plan semantically and preserve every explicitly requested aggregate.
+Use only exact table and column identifiers from the schema.
+Return exactly one valid JSON object using the target, tables, joins,
+filters, group_by, having, order_by, limit, set_operation, and notes keys.
+Return JSON only. Do not include markdown fences or explanation."""
+
+    @staticmethod
+    def _stringify_json_item(item) -> str:
+        if isinstance(item, str):
+            return item
+        if not isinstance(item, dict):
+            return str(item)
+
+        aggregate = item.get("aggregate")
+        argument = item.get("argument")
+        if aggregate and argument is not None:
+            return f"{str(aggregate).upper()}({argument})"
+
+        for key in (
+            "expression",
+            "column",
+            "value",
+            "condition",
+        ):
+            if item.get(key) is not None:
+                return str(item[key])
+
+        if "operator" in item and "value" in item:
+            column = item.get("column", "")
+            operator = item.get("operator", "")
+            value = item.get("value", "")
+            return f"{column} {operator} {value}".strip()
+
+        return json.dumps(item, sort_keys=True)
+
+    def _extract_json_fields(
+        self,
+        text: str,
+    ) -> Dict[str, str]:
+        cleaned = self._clean_output(text)
+        if not cleaned:
+            return {}
+
+        cleaned = re.sub(
+            r"^```(?:json)?\s*",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+
+        try:
+            plan = json.loads(cleaned)
+        except (json.JSONDecodeError, TypeError):
+            start = cleaned.find("{")
+            end = cleaned.rfind("}")
+            if start < 0 or end <= start:
+                return {}
+            try:
+                plan = json.loads(cleaned[start:end + 1])
+            except (json.JSONDecodeError, TypeError):
+                return {}
+
+        if not isinstance(plan, dict):
+            return {}
+
+        def list_value(*keys) -> str:
+            value = None
+            for key in keys:
+                if key in plan:
+                    value = plan[key]
+                    break
+            if not value:
+                return "NONE"
+            if isinstance(value, list):
+                rendered = [
+                    self._stringify_json_item(item)
+                    for item in value
+                ]
+                return ", ".join(
+                    item
+                    for item in rendered
+                    if item
+                ) or "NONE"
+            return str(value)
+
+        limit = plan.get("limit")
+        set_operation = plan.get("set_operation")
+
+        return {
+            "TARGET": list_value("target"),
+            "TABLES": list_value("tables"),
+            "JOINS": list_value("joins"),
+            "FILTERS": list_value("filters"),
+            "GROUP": list_value("group_by", "group"),
+            "HAVING": list_value("having"),
+            "ORDER": list_value("order_by", "order"),
+            "LIMIT": (
+                str(limit)
+                if limit not in (None, "", [])
+                else "NONE"
+            ),
+            "SET_OPERATION": (
+                str(set_operation).upper()
+                if set_operation not in (None, "", [])
+                else "NONE"
+            ),
+            "NOTES": list_value("notes"),
+        }
+
+    # ============================================================
     # Public generation
     # ============================================================
 
@@ -802,15 +999,18 @@ Do not place one logical-plan field label inside another field.
         aggregate_context: str = "",
     ) -> str:
 
-        prompt = (
-            self._build_prompt(
+        if self.plan_format == "json":
+            prompt = self._build_json_prompt(
                 nl_query,
                 schema_ontology,
-                aggregate_context=(
-                    aggregate_context
-                ),
+                aggregate_context=aggregate_context,
             )
-        )
+        else:
+            prompt = self._build_prompt(
+                nl_query,
+                schema_ontology,
+                aggregate_context=aggregate_context,
+            )
 
         raw_output = (
             self._call_model(
@@ -818,12 +1018,17 @@ Do not place one logical-plan field label inside another field.
             )
         )
 
-        return (
-            self._normalize_plan(
-                raw_output,
-                nl_query,
+        if self.plan_format == "json":
+            fields = self._extract_json_fields(raw_output)
+            if not fields:
+                return self._fallback_plan(nl_query)
+            normalized_fields = self.normalizer.normalize(
+                fields=fields,
+                question=nl_query,
             )
-        )
+            return self._format_fields(normalized_fields)
+
+        return self._normalize_plan(raw_output, nl_query)
 
     # ============================================================
     # Public repair
@@ -838,8 +1043,8 @@ Do not place one logical-plan field label inside another field.
         aggregate_context: str = "",
     ) -> str:
 
-        prompt = (
-            self._build_repair_prompt(
+        if self.plan_format == "json":
+            prompt = self._build_json_repair_prompt(
                 nl_query=nl_query,
                 schema_ontology=(
                     schema_ontology
@@ -852,7 +1057,14 @@ Do not place one logical-plan field label inside another field.
                     aggregate_context
                 ),
             )
-        )
+        else:
+            prompt = self._build_repair_prompt(
+                nl_query=nl_query,
+                schema_ontology=schema_ontology,
+                bad_plan=bad_plan,
+                validation_feedback=validation_feedback,
+                aggregate_context=aggregate_context,
+            )
 
         raw_output = (
             self._call_model(
@@ -860,9 +1072,14 @@ Do not place one logical-plan field label inside another field.
             )
         )
 
-        return (
-            self._normalize_plan(
-                raw_output,
-                nl_query,
+        if self.plan_format == "json":
+            fields = self._extract_json_fields(raw_output)
+            if not fields:
+                return self._fallback_plan(nl_query)
+            normalized_fields = self.normalizer.normalize(
+                fields=fields,
+                question=nl_query,
             )
-        )
+            return self._format_fields(normalized_fields)
+
+        return self._normalize_plan(raw_output, nl_query)
