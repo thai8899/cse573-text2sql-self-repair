@@ -1007,6 +1007,10 @@ Make the smallest correction necessary.
             )
         )
 
+        initial_sql = (
+            sql_candidate
+        )
+
         # --------------------------------------------------------
         # Metrics
         # --------------------------------------------------------
@@ -1014,6 +1018,7 @@ Make the smallest correction necessary.
         schema_repairs = 0
         semantic_repairs = 0
         llm_repairs = 0
+        repair_trace: List[Dict[str, Any]] = []
 
         last_error = None
 
@@ -1062,6 +1067,13 @@ Make the smallest correction necessary.
                 )
 
                 semantic_repairs += 1
+                repair_trace.append(
+                    {
+                        "type": "deterministic_semantic",
+                        "reason": semantic_reason,
+                        "sql": sql_candidate,
+                    }
+                )
 
                 # Protect immediately if it executes and the targeted
                 # deterministic violation is gone.
@@ -1155,6 +1167,13 @@ Make the smallest correction necessary.
                         )
 
                         semantic_repairs += 1
+                        repair_trace.append(
+                            {
+                                "type": "deterministic_semantic",
+                                "reason": next_semantic_reason,
+                                "sql": sql_candidate,
+                            }
+                        )
 
                         if self._candidate_is_protectable(
                             sql_candidate,
@@ -1205,6 +1224,8 @@ Make the smallest correction necessary.
                     return {
                         "status": "success",
                         "sql": sql_candidate,
+                        "initial_sql": initial_sql,
+                        "repair_trace": repair_trace,
                         "trc": trc_expression,
                         "trc_valid": (
                             trc_validation.is_valid
@@ -1278,6 +1299,8 @@ Make the smallest correction necessary.
                     return {
                         "status": "success",
                         "sql": sql_candidate,
+                        "initial_sql": initial_sql,
+                        "repair_trace": repair_trace,
                         "trc": trc_expression,
                         "trc_valid": (
                             trc_validation.is_valid
@@ -1425,6 +1448,16 @@ Make the smallest correction necessary.
                             )
 
                             schema_repairs += 1
+                            repair_trace.append(
+                                {
+                                    "type": "deterministic_schema",
+                                    "reason": (
+                                        "SQLite schema error resolved "
+                                        "using database schema evidence"
+                                    ),
+                                    "sql": sql_candidate,
+                                }
+                            )
 
                             continue
 
@@ -1466,6 +1499,13 @@ Make the smallest correction necessary.
                         )
 
                         semantic_repairs += 1
+                        repair_trace.append(
+                            {
+                                "type": "deterministic_semantic",
+                                "reason": semantic_reason,
+                                "sql": sql_candidate,
+                            }
+                        )
 
                         if self._candidate_is_protectable(
                             sql_candidate,
@@ -1620,6 +1660,23 @@ Make the smallest correction necessary.
                     "LLM repair returned unchanged SQL."
                 )
 
+            llm_changed = (
+                llm_candidate
+                != sql_candidate
+            )
+
+            if llm_changed:
+                repair_trace.append(
+                    {
+                        "type": "llm",
+                        "reason": (
+                            "Bounded LLM fallback "
+                            "generated a new SQL candidate"
+                        ),
+                        "sql": llm_candidate,
+                    }
+                )
+
             sql_candidate = (
                 llm_candidate
             )
@@ -1661,6 +1718,8 @@ Make the smallest correction necessary.
                 return {
                     "status": "success",
                     "sql": protected_sql,
+                    "initial_sql": initial_sql,
+                    "repair_trace": repair_trace,
                     "trc": trc_expression,
                     "trc_valid": (
                         trc_validation.is_valid
@@ -1713,6 +1772,8 @@ Make the smallest correction necessary.
         return {
             "status": "failed",
             "sql": sql_candidate,
+            "initial_sql": initial_sql,
+            "repair_trace": repair_trace,
             "trc": trc_expression,
             "trc_valid": (
                 trc_validation.is_valid
