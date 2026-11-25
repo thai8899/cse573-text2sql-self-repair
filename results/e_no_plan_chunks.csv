@@ -1,0 +1,5 @@
+chunk,start_index,end_index_inclusive,queries,log_file,counts_source,execution_matches,first_pass_successes,repaired_successes,deterministic_repair_successes,llm_repair_successes,runtime_failures,column_width_mismatches
+1,0,546,547,final_E_NO_PLAN_000_546.log,rebuilt_from_records,354,326,28,20,10,24,46
+2,547,746,200,final_E_NO_PLAN_547_746.log,summary_block,130,118,12,8,4,13,20
+3,747,946,200,final_E_NO_PLAN_747_946.log,summary_block,99,92,7,4,4,10,25
+4,947,1033,87,final_E_NO_PLAN_947_1033.log,summary_block,57,47,10,6,4,7,6

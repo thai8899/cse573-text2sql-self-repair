@@ -1,0 +1,9 @@
+mode,description,evaluated,execution_matches,execution_accuracy,first_pass_successes,repaired_successes,deterministic_repair_successes,llm_repair_successes,runtime_failures,column_width_mismatches,valid_final_plans,queries_with_plan_repair,invalid_final_plans
+A,Single-shot SQLCoder (full schema; no value grounding),100,41,41.00,41,0,0,0,29,6,,,
+B,+ question-aware value grounding,100,47,47.00,47,0,0,0,26,6,,,
+C,+ textual E-TRC planner (no SQL repair),100,39,39.00,39,0,0,0,34,7,45,61,55
+C_JSON,+ JSON planner (no SQL repair),100,46,46.00,46,0,0,0,30,4,59,50,41
+D,C + projection control + deterministic repair,100,60,60.00,52,8,8,0,9,7,45,61,55
+E,D + bounded LLM repair (text planner),100,62,62.00,46,16,10,8,9,7,45,61,55
+E_JSON,Full pipeline with JSON planner,100,71,71.00,51,20,8,13,6,5,59,50,41
+E_NO_PLAN,Full pipeline without planner (final),100,72,72.00,54,18,11,7,3,4,,,
