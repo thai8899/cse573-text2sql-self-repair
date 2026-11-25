@@ -1,0 +1,681 @@
+Loading defog/sqlcoder-7b-2 onto GPU for evaluation...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/291 [00:00<?, ?it/s]Loading weights:   5%|▌         | 16/291 [00:00<00:02, 106.06it/s]Loading weights:  15%|█▍        | 43/291 [00:00<00:01, 151.76it/s]Loading weights:  20%|██        | 59/291 [00:00<00:03, 66.43it/s] Loading weights:  24%|██▎       | 69/291 [00:00<00:03, 58.96it/s]Loading weights:  77%|███████▋  | 225/291 [00:01<00:00, 311.74it/s]Loading weights:  96%|█████████▌| 279/291 [00:01<00:00, 324.93it/s]Loading weights: 100%|██████████| 291/291 [00:01<00:00, 231.50it/s]
+SQL model loaded successfully!
+
+========================================================================
+ Starting Spider Benchmark Evaluation (87 Samples)
+ Sample Range: 947..1033
+ Experiment: E_NO_PLAN — Full pipeline - plan
+ Planner: DISABLED
+ SQL Model: defog/sqlcoder-7b-2
+========================================================================
+
+[1/87] Database: dog_kennels
+Question: What are the date and the operating professional's first name of each treatment?
+WARNING:sql_p_work.orchestrator:schema error: no such column: d.date_of_treatment
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT t.date_of_treatment, p.first_name FROM Treatments t JOIN Dogs d ON t.dog_id = d.dog_id JOIN Professionals p ON t.professional_id = p.professional_id;
+Gold SQL:      SELECT T1.date_of_treatment ,  T2.first_name FROM Treatments AS T1 JOIN Professionals AS T2 ON T1.professional_id  =  T2.professional_id
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[2/87] Database: dog_kennels
+Question: List the cost of each treatment and the corresponding treatment type description.
+Predicted SQL: SELECT t.treatment_id, tt.treatment_type_description, c.charge_amount FROM Treatments t JOIN Treatment_Types tt ON t.treatment_type_code = tt.treatment_type_code JOIN Charges c ON t.treatment_id = c.charge_id;
+Gold SQL:      SELECT T1.cost_of_treatment ,  T2.treatment_type_description FROM Treatments AS T1 JOIN treatment_types AS T2 ON T1.treatment_type_code  =  T2.treatment_type_code
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [(1, 'Take for a Walk', 98), (2, 'Vaccination', 322), (3, 'Physical examination', 640)]
+DEBUG GOLD RESULT: [(567, 'Take for a Walk'), (147, 'Vaccination'), (429, 'Physical examination')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[3/87] Database: dog_kennels
+Question: What are the cost and treatment type description of each treatment?
+Predicted SQL: SELECT t.treatment_id, p.first_name, p.last_name, tt.treatment_type_description, c.charge_amount FROM Treatments t JOIN Professionals p ON t.professional_id = p.professional_id JOIN Treatment_Types tt ON t.treatment_type_code = tt.treatment_type_code JOIN Charges c ON t.treatment_id = c.charge_id;
+Gold SQL:      SELECT T1.cost_of_treatment ,  T2.treatment_type_description FROM Treatments AS T1 JOIN treatment_types AS T2 ON T1.treatment_type_code  =  T2.treatment_type_code
+DEBUG COLUMN WIDTH MISMATCH: pred=5, gold=2
+DEBUG PRED RESULT: [(1, 'Monte', 'Kshlerin', 'Take for a Walk', 98), (2, 'Domenica', 'Jacobs', 'Vaccination', 322), (3, 'Vernice', 'Tillman', 'Physical examination', 640)]
+DEBUG GOLD RESULT: [(567, 'Take for a Walk'), (147, 'Vaccination'), (429, 'Physical examination')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[4/87] Database: dog_kennels
+Question: List each owner's first name, last name, and the size of his for her dog.
+Predicted SQL: SELECT o.first_name, o.last_name, s.size_description FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id JOIN Sizes s ON d.size_code = s.size_code;
+Gold SQL:      SELECT T1.first_name ,  T1.last_name ,  T2.size_code FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[5/87] Database: dog_kennels
+Question: What are each owner's first name, last name, and the size of their dog?
+Predicted SQL: SELECT o.first_name, o.last_name, s.size_description FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id JOIN Sizes s ON d.size_code = s.size_code;
+Gold SQL:      SELECT T1.first_name ,  T1.last_name ,  T2.size_code FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[6/87] Database: dog_kennels
+Question: List pairs of the owner's first name and the dogs's name.
+Predicted SQL: SELECT o.first_name, d.name FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id;
+Gold SQL:      SELECT T1.first_name ,  T2.name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[7/87] Database: dog_kennels
+Question: What are each owner's first name and their dogs's name?
+Predicted SQL: SELECT o.first_name, d.name FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id;
+Gold SQL:      SELECT T1.first_name ,  T2.name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[8/87] Database: dog_kennels
+Question: List the names of the dogs of the rarest breed and the treatment dates of them.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.rarity
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.rarity
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.rarity
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.rarity
+Predicted SQL: SELECT d.name, t.date_of_treatment FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id JOIN Breeds b ON d.breed_code = b.breed_code ORDER BY b.rarity DESC, t.date_of_treatment ASC;
+Gold SQL:      SELECT T1.name ,  T2.date_of_treatment FROM Dogs AS T1 JOIN Treatments AS T2 ON T1.dog_id  =  T2.dog_id WHERE T1.breed_code  =  ( SELECT breed_code FROM Dogs GROUP BY breed_code ORDER BY count(*) ASC LIMIT 1 )
+--> Result: FAILED (Prediction execution error: no such column: b.rarity)
+------------------------------------------------------------------------
+[9/87] Database: dog_kennels
+Question: Which dogs are of the rarest breed? Show their names and treatment dates.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.breed_rarity
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.breed_rarity
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.breed_rarity
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: b.breed_rarity
+Predicted SQL: SELECT d.name, t.date_of_treatment FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id JOIN Breeds b ON d.breed_code = b.breed_code ORDER BY b.breed_rarity DESC;
+Gold SQL:      SELECT T1.name ,  T2.date_of_treatment FROM Dogs AS T1 JOIN Treatments AS T2 ON T1.dog_id  =  T2.dog_id WHERE T1.breed_code  =  ( SELECT breed_code FROM Dogs GROUP BY breed_code ORDER BY count(*) ASC LIMIT 1 )
+--> Result: FAILED (Prediction execution error: no such column: b.breed_rarity)
+------------------------------------------------------------------------
+[10/87] Database: dog_kennels
+Question: Which dogs are owned by someone who lives in Virginia? List the owner's first name and the dog's name.
+Predicted SQL: SELECT o.first_name, d.name FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id WHERE o.state = 'Virginia';
+Gold SQL:      SELECT T1.first_name ,  T2.name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id WHERE T1.state  =  'Virginia'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[11/87] Database: dog_kennels
+Question: Find the first names of owners living in Virginia and the names of dogs they own.
+Predicted SQL: SELECT o.first_name, d.name FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id WHERE o.state = 'Virginia';
+Gold SQL:      SELECT T1.first_name ,  T2.name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id WHERE T1.state  =  'Virginia'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[12/87] Database: dog_kennels
+Question: What are the arriving date and the departing date of the dogs who have gone through a treatment?
+Predicted SQL: SELECT d.date_arrived, d.date_departed FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id;
+Gold SQL:      SELECT DISTINCT T1.date_arrived ,  T1.date_departed FROM Dogs AS T1 JOIN Treatments AS T2 ON T1.dog_id  =  T2.dog_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[13/87] Database: dog_kennels
+Question: Find the arriving date and the departing date of the dogs that received a treatment.
+WARNING:sql_p_work.orchestrator:schema error: no such column: d.date_of_departure
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: d.date_of_departure
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: d.date_of_departure
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: d.date_of_departure
+Predicted SQL: SELECT d.name, t.date_of_treatment, lag(d.date_of_departure) OVER (PARTITION BY d.owner_id ORDER BY d.date_of_arrival) AS previous_departure FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id;
+Gold SQL:      SELECT DISTINCT T1.date_arrived ,  T1.date_departed FROM Dogs AS T1 JOIN Treatments AS T2 ON T1.dog_id  =  T2.dog_id
+--> Result: FAILED (Prediction execution error: no such column: d.date_of_departure)
+------------------------------------------------------------------------
+[14/87] Database: dog_kennels
+Question: List the last name of the owner owning the youngest dog.
+Predicted SQL: SELECT o.last_name FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id ORDER BY d.date_of_birth DESC LIMIT 1;
+Gold SQL:      SELECT T1.last_name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id WHERE T2.age  =  ( SELECT max(age) FROM Dogs )
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[15/87] Database: dog_kennels
+Question: Who owns the youngest dog? Give me his or her last name.
+Predicted SQL: SELECT o.last_name FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id ORDER BY d.date_of_birth ASC LIMIT 1;
+Gold SQL:      SELECT T1.last_name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id WHERE T2.age  =  ( SELECT max(age) FROM Dogs )
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[16/87] Database: dog_kennels
+Question: List the emails of the professionals who live in the state of Hawaii or the state of Wisconsin.
+Predicted SQL: SELECT p.email_address FROM Professionals p WHERE p.state IN ('Hawaii', 'Wisconsin');
+Gold SQL:      SELECT email_address FROM Professionals WHERE state  =  'Hawaii' OR state  =  'Wisconsin'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[17/87] Database: dog_kennels
+Question: What are the emails of the professionals living in either the state of Hawaii or the state of Wisconsin?
+Predicted SQL: SELECT p.email_address FROM Professionals p WHERE p.state IN ('Hawaii', 'Wisconsin');
+Gold SQL:      SELECT email_address FROM Professionals WHERE state  =  'Hawaii' OR state  =  'Wisconsin'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[18/87] Database: dog_kennels
+Question: What are the arriving date and the departing date of all the dogs?
+Predicted SQL: SELECT d.name, d.date_arrived, d.date_departed FROM Dogs d;
+Gold SQL:      SELECT date_arrived ,  date_departed FROM Dogs
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [('Kacey', '2017-09-08 20:10:13', '2018-03-25 06:58:44'), ('Hipolito', '2017-12-22 05:02:02', '2018-03-25 02:11:32'), ('Mavis', '2017-06-25 10:14:05', '2018-03-25 10:25:46')]
+DEBUG GOLD RESULT: [('2017-09-08 20:10:13', '2018-03-25 06:58:44'), ('2017-12-22 05:02:02', '2018-03-25 02:11:32'), ('2017-06-25 10:14:05', '2018-03-25 10:25:46')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[19/87] Database: dog_kennels
+Question: List the arrival date and the departure date for all the dogs.
+Predicted SQL: SELECT d.name, d.date_of_birth, d.date_arrived, d.date_departed FROM Dogs d;
+Gold SQL:      SELECT date_arrived ,  date_departed FROM Dogs
+DEBUG COLUMN WIDTH MISMATCH: pred=4, gold=2
+DEBUG PRED RESULT: [('Kacey', '2012-01-27 05:11:53', '2017-09-08 20:10:13', '2018-03-25 06:58:44'), ('Hipolito', '2013-02-13 05:15:21', '2017-12-22 05:02:02', '2018-03-25 02:11:32'), ('Mavis', '2008-05-19 15:54:49', '2017-06-25 10:14:05', '2018-03-25 10:25:46')]
+DEBUG GOLD RESULT: [('2017-09-08 20:10:13', '2018-03-25 06:58:44'), ('2017-12-22 05:02:02', '2018-03-25 02:11:32'), ('2017-06-25 10:14:05', '2018-03-25 10:25:46')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[20/87] Database: dog_kennels
+Question: How many dogs went through any treatments?
+Predicted SQL: SELECT COUNT(DISTINCT d.dog_id) AS total_dogs FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id;
+Gold SQL:      SELECT count(DISTINCT dog_id) FROM Treatments
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[21/87] Database: dog_kennels
+Question: Count the number of dogs that went through a treatment.
+Predicted SQL: SELECT COUNT(DISTINCT t.dog_id) AS number_of_dogs FROM Treatments t;
+Gold SQL:      SELECT count(DISTINCT dog_id) FROM Treatments
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[22/87] Database: dog_kennels
+Question: How many professionals have performed any treatment to dogs?
+Predicted SQL: SELECT COUNT(DISTINCT p.professional_id) AS number_of_professionals FROM Treatments t JOIN Professionals p ON t.professional_id = p.professional_id;
+Gold SQL:      SELECT count(DISTINCT professional_id) FROM Treatments
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[23/87] Database: dog_kennels
+Question: Find the number of professionals who have ever treated dogs.
+Predicted SQL: SELECT COUNT(DISTINCT p.professional_id) AS number_of_professionals FROM Treatments t JOIN Professionals p ON t.professional_id = p.professional_id;
+Gold SQL:      SELECT count(DISTINCT professional_id) FROM Treatments
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[24/87] Database: dog_kennels
+Question: Which professionals live in a city containing the substring 'West'? List his or her role, street, city and state.
+Predicted SQL: SELECT p.role_code, p.street, p.city, p.state FROM Professionals p WHERE p.city LIKE '%West%' ORDER BY p.role_code, p.street, p.city, p.state NULLS LAST;
+Gold SQL:      SELECT role_code ,  street ,  city ,  state FROM professionals WHERE city LIKE '%West%'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[25/87] Database: dog_kennels
+Question: Find the role, street, city and state of the professionals living in a city that contains the substring 'West'.
+Predicted SQL: SELECT p.role_code, p.street, p.city, p.state FROM Professionals p WHERE p.city LIKE '%West%' ORDER BY p.role_code, p.street, p.city, p.state NULLS LAST;
+Gold SQL:      SELECT role_code ,  street ,  city ,  state FROM professionals WHERE city LIKE '%West%'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[26/87] Database: dog_kennels
+Question: Which owners live in the state whose name contains the substring 'North'? List his first name, last name and email.
+Predicted SQL: SELECT o.first_name, o.last_name, o.email_address FROM Owners o WHERE o.state LIKE '%North%';
+Gold SQL:      SELECT first_name ,  last_name ,  email_address FROM Owners WHERE state LIKE '%North%'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[27/87] Database: dog_kennels
+Question: Return the first name, last name and email of the owners living in a state whose name contains the substring 'North'.
+Predicted SQL: SELECT o.first_name, o.last_name, o.email_address FROM Owners o WHERE o.state LIKE '%North%';
+Gold SQL:      SELECT first_name ,  last_name ,  email_address FROM Owners WHERE state LIKE '%North%'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[28/87] Database: dog_kennels
+Question: How many dogs have an age below the average?
+Predicted SQL: SELECT COUNT(*) FROM Dogs d WHERE d.age < (SELECT AVG(d2.age) FROM Dogs d2);
+Gold SQL:      SELECT count(*) FROM Dogs WHERE age  <  ( SELECT avg(age) FROM Dogs )
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[29/87] Database: dog_kennels
+Question: Count the number of dogs of an age below the average.
+WARNING:sql_p_work.orchestrator:aggregate error: misuse of aggregate: AVG()
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:aggregate error: misuse of aggregate: AVG()
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:aggregate error: misuse of aggregate: AVG()
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:aggregate error: misuse of aggregate: AVG()
+Predicted SQL: SELECT COUNT(*) FROM Dogs d WHERE CAST(d.age AS INTEGER) < (SELECT AVG(CAST(d.age AS INTEGER)) FROM Dogs);
+Gold SQL:      SELECT count(*) FROM Dogs WHERE age  <  ( SELECT avg(age) FROM Dogs )
+--> Result: FAILED (Prediction execution error: misuse of aggregate: AVG())
+------------------------------------------------------------------------
+[30/87] Database: dog_kennels
+Question: How much does the most recent treatment cost?
+Predicted SQL: SELECT t.cost_of_treatment FROM Treatments t ORDER BY t.date_of_treatment DESC LIMIT 1;
+Gold SQL:      SELECT cost_of_treatment FROM Treatments ORDER BY date_of_treatment DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[31/87] Database: dog_kennels
+Question: Show me the cost of the most recently performed treatment.
+Predicted SQL: SELECT t.cost_of_treatment FROM Treatments t ORDER BY t.date_of_treatment DESC LIMIT 1;
+Gold SQL:      SELECT cost_of_treatment FROM Treatments ORDER BY date_of_treatment DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[32/87] Database: dog_kennels
+Question: How many dogs have not gone through any treatment?
+Predicted SQL: SELECT COUNT(DISTINCT d.dog_id) FROM Dogs d LEFT JOIN Treatments t ON d.dog_id = t.dog_id WHERE t.dog_id IS NULL;
+Gold SQL:      SELECT count(*) FROM Dogs WHERE dog_id NOT IN ( SELECT dog_id FROM Treatments )
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[33/87] Database: dog_kennels
+Question: Tell me the number of dogs that have not received any treatment .
+Predicted SQL: SELECT COUNT(DISTINCT d.dog_id) AS num_dogs FROM Dogs d LEFT JOIN Treatments t ON d.dog_id = t.dog_id WHERE t.dog_id IS NULL;
+Gold SQL:      select count(*) from dogs where dog_id not in ( select dog_id from treatments )
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[34/87] Database: dog_kennels
+Question: How many owners temporarily do not have any dogs?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT COUNT(DISTINCT o.owner_id) FROM Owners o LEFT JOIN Dogs d ON o.owner_id = d.owner_id WHERE d.owner_id IS NULL;
+Gold SQL:      SELECT count(*) FROM Owners WHERE owner_id NOT IN ( SELECT owner_id FROM Dogs )
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[35/87] Database: dog_kennels
+Question: Find the number of owners who do not own any dogs at this moment.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT COUNT(DISTINCT o.owner_id) FROM Owners o LEFT JOIN Dogs d ON o.owner_id = d.owner_id WHERE d.owner_id IS NULL;
+Gold SQL:      SELECT count(*) FROM Owners WHERE owner_id NOT IN ( SELECT owner_id FROM Dogs )
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[36/87] Database: dog_kennels
+Question: How many professionals did not operate any treatment on dogs?
+Predicted SQL: SELECT COUNT(DISTINCT p.professional_id) FROM Professionals p LEFT JOIN Treatments t ON p.professional_id = t.professional_id WHERE t.professional_id IS NULL;
+Gold SQL:      SELECT count(*) FROM Professionals WHERE professional_id NOT IN ( SELECT professional_id FROM Treatments )
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[37/87] Database: dog_kennels
+Question: Find the number of professionals who have not treated any dogs.
+Predicted SQL: SELECT COUNT(DISTINCT p.professional_id) FROM Professionals p LEFT JOIN Treatments t ON p.professional_id = t.professional_id WHERE t.professional_id IS NULL;
+Gold SQL:      SELECT count(*) FROM Professionals WHERE professional_id NOT IN ( SELECT professional_id FROM Treatments )
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[38/87] Database: dog_kennels
+Question: List the dog name, age and weight of the dogs who have been abandoned? 1 stands for yes, and 0 stands for no.
+Predicted SQL: SELECT d.name, CAST(d.age AS INTEGER) AS age, CAST(d.weight AS INTEGER) AS weight FROM Dogs d WHERE d.abandoned_yn = '1';
+Gold SQL:      SELECT name ,  age ,  weight FROM Dogs WHERE abandoned_yn  =  1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[39/87] Database: dog_kennels
+Question: What are the dog name, age and weight of the dogs that were abandoned? Note that 1 stands for yes, and 0 stands for no in the tables.
+Predicted SQL: SELECT d.name, CAST(d.age AS INTEGER) AS age, CAST(d.weight AS INTEGER) AS weight FROM Dogs d WHERE CAST(d.abandoned_yn AS INTEGER) = 1;
+Gold SQL:      SELECT name ,  age ,  weight FROM Dogs WHERE abandoned_yn  =  1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[40/87] Database: dog_kennels
+Question: What is the average age of all the dogs?
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT AVG(EXTRACT(YEAR FROM AGE(CURRENT_DATE, d.date_of_birth))) AS average_age FROM Dogs d;
+Gold SQL:      SELECT avg(age) FROM Dogs
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[41/87] Database: dog_kennels
+Question: Compute the average age of all the dogs.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT AVG(EXTRACT(YEAR FROM AGE(CURRENT_DATE, d.date_of_birth))) AS average_age FROM Dogs d;
+Gold SQL:      SELECT avg(age) FROM Dogs
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[42/87] Database: dog_kennels
+Question: What is the age of the oldest dog?
+Predicted SQL: SELECT MIN(d.age) AS min_age FROM Dogs d;
+Gold SQL:      SELECT max(age) FROM Dogs
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[43/87] Database: dog_kennels
+Question: Tell me the age of the oldest dog.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT MIN(EXTRACT(YEAR FROM AGE(CURRENT_DATE, d.date_of_birth))) AS min_age FROM Dogs d;
+Gold SQL:      SELECT max(age) FROM Dogs
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[44/87] Database: dog_kennels
+Question: How much does each charge type costs? List both charge type and amount.
+Predicted SQL: SELECT c.charge_type, c.charge_amount FROM Charges c ORDER BY c.charge_type NULLS LAST;
+Gold SQL:      SELECT charge_type ,  charge_amount FROM Charges
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[45/87] Database: dog_kennels
+Question: List each charge type and its amount.
+Predicted SQL: SELECT c.charge_type, c.charge_amount FROM Charges c;
+Gold SQL:      SELECT charge_type ,  charge_amount FROM Charges
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[46/87] Database: dog_kennels
+Question: How much does the most expensive charge type costs?
+Predicted SQL: SELECT MAX(c.charge_amount) AS max_charge_amount FROM Charges c;
+Gold SQL:      SELECT max(charge_amount) FROM Charges
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[47/87] Database: dog_kennels
+Question: What is the charge amount of the most expensive charge type?
+Predicted SQL: SELECT MAX(c.charge_amount) AS max_charge_amount FROM Charges c WHERE c.charge_type = (SELECT MAX(c2.charge_type) FROM Charges c2);
+Gold SQL:      SELECT max(charge_amount) FROM Charges
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[48/87] Database: dog_kennels
+Question: List the email, cell phone and home phone of all the professionals.
+Predicted SQL: SELECT p.email_address, p.cell_number, p.home_phone FROM Professionals p;
+Gold SQL:      SELECT email_address ,  cell_number ,  home_phone FROM professionals
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[49/87] Database: dog_kennels
+Question: What are the email, cell phone and home phone of each professional?
+Predicted SQL: SELECT p.email_address, p.cell_number, p.home_phone FROM Professionals p;
+Gold SQL:      SELECT email_address ,  cell_number ,  home_phone FROM professionals
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[50/87] Database: dog_kennels
+Question: What are all the possible breed type and size type combinations?
+Predicted SQL: SELECT b.breed_code, s.size_code FROM Breeds b CROSS JOIN Sizes AS s;
+Gold SQL:      SELECT DISTINCT breed_code ,  size_code FROM dogs
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[51/87] Database: dog_kennels
+Question: Find the distinct breed type and size type combinations for dogs.
+Predicted SQL: SELECT b.breed_name, s.size_description FROM Breeds b JOIN Dogs d ON b.breed_code = d.breed_code JOIN Sizes s ON d.size_code = s.size_code GROUP BY b.breed_name, s.size_description;
+Gold SQL:      SELECT DISTINCT breed_code ,  size_code FROM dogs
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[52/87] Database: dog_kennels
+Question: List the first name of all the professionals along with the description of the treatment they have done.
+WARNING:sql_p_work.orchestrator:schema error: no such column: t.treatment_type_description
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT p.first_name, tt.treatment_type_description FROM Professionals p JOIN Treatments t ON p.professional_id = t.professional_id JOIN Treatment_Types tt ON t.treatment_type_code = tt.treatment_type_code;
+Gold SQL:      SELECT DISTINCT T1.first_name ,  T3.treatment_type_description FROM professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id JOIN Treatment_types AS T3 ON T2.treatment_type_code  =  T3.treatment_type_code
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[53/87] Database: dog_kennels
+Question: What are each professional's first name and description of the treatment they have performed?
+WARNING:sql_p_work.orchestrator:schema error: no such column: t.treatment_type_description
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT p.first_name, tt.treatment_type_description FROM Professionals p JOIN Treatments t ON p.professional_id = t.professional_id JOIN Treatment_Types tt ON t.treatment_type_code = tt.treatment_type_code;
+Gold SQL:      SELECT DISTINCT T1.first_name ,  T3.treatment_type_description FROM professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id JOIN Treatment_types AS T3 ON T2.treatment_type_code  =  T3.treatment_type_code
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[54/87] Database: singer
+Question: How many singers are there?
+Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) FROM singer s;
+Gold SQL:      SELECT count(*) FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[55/87] Database: singer
+Question: What is the count of singers?
+Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) AS number_of_singers FROM singer s;
+Gold SQL:      SELECT count(*) FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[56/87] Database: singer
+Question: List the name of singers in ascending order of net worth.
+Predicted SQL: SELECT s.Name FROM singer s ORDER BY s.Net_Worth_Millions ASC;
+Gold SQL:      SELECT Name FROM singer ORDER BY Net_Worth_Millions ASC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[57/87] Database: singer
+Question: What are the names of singers ordered by ascending net worth?
+Predicted SQL: SELECT s.Name FROM singer s ORDER BY s.Net_Worth_Millions ASC;
+Gold SQL:      SELECT Name FROM singer ORDER BY Net_Worth_Millions ASC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[58/87] Database: singer
+Question: What are the birth year and citizenship of singers?
+Predicted SQL: SELECT s.Birth_Year, s.Citizenship FROM singer s;
+Gold SQL:      SELECT Birth_Year ,  Citizenship FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[59/87] Database: singer
+Question: What are the birth years and citizenships of the singers?
+Predicted SQL: SELECT s.Birth_Year, s.Citizenship FROM singer s;
+Gold SQL:      SELECT Birth_Year ,  Citizenship FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[60/87] Database: singer
+Question: List the name of singers whose citizenship is not "France".
+Predicted SQL: SELECT s.Name FROM singer s WHERE s.Citizenship not LIKE '%French%' ORDER BY s.Name NULLS LAST;
+Gold SQL:      SELECT Name FROM singer WHERE Citizenship != "France"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[61/87] Database: singer
+Question: What are the names of the singers who are not French citizens?
+Predicted SQL: SELECT s.Name FROM singer s WHERE s.Citizenship NOT LIKE '%French%' ORDER BY s.Name NULLS LAST;
+Gold SQL:      SELECT Name FROM singer WHERE Citizenship != "France"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[62/87] Database: singer
+Question: Show the name of singers whose birth year is either 1948 or 1949?
+Predicted SQL: SELECT s.Name FROM singer s WHERE s.Birth_Year IN (1948, 1949);
+Gold SQL:      SELECT Name FROM singer WHERE Birth_Year  =  1948 OR Birth_Year  =  1949
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[63/87] Database: singer
+Question: What are the names of the singers whose birth years are either 1948 or 1949?
+Predicted SQL: SELECT s.Name FROM singer s WHERE s.Birth_Year IN (1948, 1949);
+Gold SQL:      SELECT Name FROM singer WHERE Birth_Year  =  1948 OR Birth_Year  =  1949
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[64/87] Database: singer
+Question: What is the name of the singer with the largest net worth?
+Predicted SQL: SELECT s.Name FROM singer s ORDER BY s.Net_Worth_Millions DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT Name FROM singer ORDER BY Net_Worth_Millions DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[65/87] Database: singer
+Question: What is the name of the singer who is worth the most?
+Predicted SQL: SELECT s.Name, s.Net_Worth_Millions FROM singer s ORDER BY s.Net_Worth_Millions DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT Name FROM singer ORDER BY Net_Worth_Millions DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Liliane Bettencourt', 30.0)]
+DEBUG GOLD RESULT: [('Liliane Bettencourt',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[66/87] Database: singer
+Question: Show different citizenship of singers and the number of singers of each citizenship.
+Predicted SQL: SELECT s.Citizenship, COUNT(s.Singer_ID) AS COUNT FROM singer s GROUP BY s.Citizenship ORDER BY COUNT DESC NULLS LAST;
+Gold SQL:      SELECT Citizenship ,  COUNT(*) FROM singer GROUP BY Citizenship
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[67/87] Database: singer
+Question: For each citizenship, how many singers are from that country?
+Predicted SQL: SELECT s.Citizenship, COUNT(s.Singer_ID) AS number_of_singers FROM singer s GROUP BY s.Citizenship ORDER BY number_of_singers DESC NULLS LAST;
+Gold SQL:      SELECT Citizenship ,  COUNT(*) FROM singer GROUP BY Citizenship
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[68/87] Database: singer
+Question: Please show the most common citizenship of singers.
+Predicted SQL: SELECT s.Citizenship FROM singer s GROUP BY s.Citizenship ORDER BY COUNT(s.Citizenship) DESC LIMIT 1;
+Gold SQL:      SELECT Citizenship FROM singer GROUP BY Citizenship ORDER BY COUNT(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[69/87] Database: singer
+Question: What is the most common singer citizenship ?
+Predicted SQL: SELECT s.Citizenship FROM singer s GROUP BY s.Citizenship ORDER BY COUNT(s.Citizenship) DESC LIMIT 1;
+Gold SQL:      select citizenship from singer group by citizenship order by count(*) desc limit 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[70/87] Database: singer
+Question: Show different citizenships and the maximum net worth of singers of each citizenship.
+Predicted SQL: SELECT MAX(s.Net_Worth_Millions) AS max_net_worth, s.Citizenship FROM singer AS s GROUP BY s.Citizenship ORDER BY max_net_worth DESC;
+Gold SQL:      SELECT Citizenship ,  max(Net_Worth_Millions) FROM singer GROUP BY Citizenship
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[71/87] Database: singer
+Question: For each citizenship, what is the maximum net worth?
+Predicted SQL: SELECT s.Citizenship, MAX(s.Net_Worth_Millions) AS max_net_worth FROM singer s GROUP BY s.Citizenship ORDER BY max_net_worth DESC NULLS LAST;
+Gold SQL:      SELECT Citizenship ,  max(Net_Worth_Millions) FROM singer GROUP BY Citizenship
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[72/87] Database: singer
+Question: Show titles of songs and names of singers.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.Name
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT s.Title, s.Singer_ID, s2.Name FROM song AS s JOIN singer AS s2 ON s.Singer_ID = s2.Singer_ID;
+Gold SQL:      SELECT T2.Title ,  T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [("Do They Know It's Christmas", 1, 'Liliane Bettencourt'), ("F**k It (I Don't Want You Back)", 1, 'Liliane Bettencourt'), ('Cha Cha Slide', 2, 'Christy Walton')]
+DEBUG GOLD RESULT: [("Do They Know It's Christmas", 'Liliane Bettencourt'), ("F**k It (I Don't Want You Back)", 'Liliane Bettencourt'), ('Cha Cha Slide', 'Christy Walton')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[73/87] Database: singer
+Question: What are the song titles and singer names?
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.name
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.name
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT s.Title, s2.Name FROM song s JOIN singer AS s2 ON s.Singer_ID = s2.Singer_ID;
+Gold SQL:      SELECT T2.Title ,  T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=2, llm=0
+------------------------------------------------------------------------
+[74/87] Database: singer
+Question: Show distinct names of singers that have songs with sales more than 300000.
+Predicted SQL: SELECT DISTINCT s.Name FROM singer s JOIN song sa ON s.Singer_ID = sa.Singer_ID WHERE sa.Sales > 300000;
+Gold SQL:      SELECT DISTINCT T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID WHERE T2.Sales  >  300000
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[75/87] Database: singer
+Question: what are the different names of the singers that have sales more than 300000?
+Predicted SQL: SELECT DISTINCT s.Name FROM singer s JOIN song sa ON s.Singer_ID = sa.Singer_ID WHERE sa.Sales > 300000;
+Gold SQL:      SELECT DISTINCT T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID WHERE T2.Sales  >  300000
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[76/87] Database: singer
+Question: Show the names of singers that have more than one song.
+Predicted SQL: SELECT s.Name FROM singer s JOIN song s2 ON s.Singer_ID = s2.Singer_ID GROUP BY s.Name HAVING COUNT(s2.Song_ID) > 1;
+Gold SQL:      SELECT T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID GROUP BY T1.Name HAVING COUNT(*)  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[77/87] Database: singer
+Question: What are the names of the singers that have more than one songs?
+Predicted SQL: SELECT s.Name FROM singer s JOIN song s2 ON s.Singer_ID = s2.Singer_ID GROUP BY s.Name HAVING COUNT(s2.Song_ID) > 1;
+Gold SQL:      SELECT T1.Name FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID GROUP BY T1.Name HAVING COUNT(*)  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[78/87] Database: singer
+Question: Show the names of singers and the total sales of their songs.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.sales
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT s.Name, SUM(sa.Sales) AS total_sales FROM singer s JOIN song sa ON s.Singer_ID = sa.Singer_ID GROUP BY s.Name ORDER BY total_sales DESC NULLS LAST;
+Gold SQL:      SELECT T1.Name ,  sum(T2.Sales) FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID GROUP BY T1.Name
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[79/87] Database: singer
+Question: For each singer name, what is the total sales for their songs?
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.sales
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT s.Name, SUM(sa.Sales) AS total_sales FROM singer s JOIN song sa ON s.Singer_ID = sa.Singer_ID GROUP BY s.Name ORDER BY total_sales DESC NULLS LAST;
+Gold SQL:      SELECT T1.Name ,  sum(T2.Sales) FROM singer AS T1 JOIN song AS T2 ON T1.Singer_ID  =  T2.Singer_ID GROUP BY T1.Name
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[80/87] Database: singer
+Question: List the name of singers that do not have any song.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.Name FROM singer s LEFT JOIN song AS sng ON s.Singer_ID = sng.Singer_ID WHERE sng.Singer_ID IS NULL;
+Gold SQL:      SELECT Name FROM singer WHERE Singer_ID NOT IN (SELECT Singer_ID FROM song)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[81/87] Database: singer
+Question: What is the sname of every sing that does not have any song?
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.sname
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT s.Name FROM singer s LEFT JOIN song sng ON s.Singer_ID = sng.Singer_ID WHERE sng.Song_ID IS NULL;
+Gold SQL:      SELECT Name FROM singer WHERE Singer_ID NOT IN (SELECT Singer_ID FROM song)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[82/87] Database: singer
+Question: Show the citizenship shared by singers with birth year before 1945 and after 1955.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: population_bounds_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: population_bounds_to_intersect
+Predicted SQL: SELECT s.Citizenship FROM singer s WHERE s.Birth_Year < 1945 INTERSECT SELECT s.Citizenship FROM singer s WHERE s.Birth_Year > 1955;
+Gold SQL:      SELECT Citizenship FROM singer WHERE Birth_Year  <  1945 INTERSECT SELECT Citizenship FROM singer WHERE Birth_Year  >  1955
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[83/87] Database: singer
+Question: What are the citizenships that are shared by singers with a birth year before 1945 and after 1955?
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: population_bounds_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: population_bounds_to_intersect
+Predicted SQL: SELECT s.Citizenship FROM singer s WHERE s.Birth_Year < 1945 INTERSECT SELECT s.Citizenship FROM singer s WHERE s.Birth_Year > 1955;
+Gold SQL:      SELECT Citizenship FROM singer WHERE Birth_Year  <  1945 INTERSECT SELECT Citizenship FROM singer WHERE Birth_Year  >  1955
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[84/87] Database: real_estate_properties
+Question: How many available features are there in total?
+Predicted SQL: SELECT COUNT(DISTINCT f.feature_id) AS total_features FROM Other_Available_Features f;
+Gold SQL:      SELECT count(*) FROM Other_Available_Features
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[85/87] Database: real_estate_properties
+Question: What is the feature type name of feature AirCon?
+Predicted SQL: SELECT ft.feature_type_name FROM Other_Available_Features af JOIN Ref_Feature_Types ft ON af.feature_type_code = ft.feature_type_code WHERE af.feature_name = 'AirCon';
+Gold SQL:      SELECT T2.feature_type_name FROM Other_Available_Features AS T1 JOIN Ref_Feature_Types AS T2 ON T1.feature_type_code  =  T2.feature_type_code WHERE T1.feature_name  =  "AirCon"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[86/87] Database: real_estate_properties
+Question: Show the property type descriptions of properties belonging to that code.
+Predicted SQL: SELECT r.property_type_description FROM Ref_Property_Types r WHERE r.property_type_code = 'Apartment';
+Gold SQL:      SELECT T2.property_type_description FROM Properties AS T1 JOIN Ref_Property_Types AS T2 ON T1.property_type_code  =  T2.property_type_code GROUP BY T1.property_type_code
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[87/87] Database: real_estate_properties
+Question: What are the names of properties that are either houses or apartments with more than 1 room?
+Predicted SQL: SELECT p.property_name FROM Properties p JOIN Ref_Property_Types r ON p.property_type_code = r.property_type_code WHERE r.property_type_code IN ('Apartment', 'House') AND p.room_count > 1;
+Gold SQL:      SELECT property_name FROM Properties WHERE property_type_code  =  "House" UNION SELECT property_name FROM Properties WHERE property_type_code  =  "Apartment" AND room_count  >  1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+
+============================================================
+ Evaluation Benchmark Complete
+============================================================
+ Evaluated Queries:       87
+ Execution Matches:       57
+ Execution Accuracy:      65.52%
+ First-Pass Successes:    47 (54.02%)
+ Repaired Successes:      10 (11.49%)
+ Deterministic Repair Successes: 6
+ LLM Repair Successes:   4
+ Empty Predictions:       0
+ Runtime Failures:        7
+ Column Width Mismatches: 6
+ Missing DBs Skipped:     0
+------------------------------------------------------------
+ Valid Final Plans:       N/A
+ Queries with Plan Repair: 0
+ Invalid Final Plans:     N/A
+============================================================
+

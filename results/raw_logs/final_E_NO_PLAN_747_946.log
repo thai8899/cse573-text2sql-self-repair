@@ -1,0 +1,1462 @@
+Loading defog/sqlcoder-7b-2 onto GPU for evaluation...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/291 [00:00<?, ?it/s]Loading weights:   1%|          | 3/291 [00:00<00:12, 23.64it/s]Loading weights:  16%|█▌        | 47/291 [00:00<00:01, 219.79it/s]Loading weights:  24%|██▍       | 70/291 [00:00<00:01, 181.65it/s]Loading weights:  33%|███▎      | 97/291 [00:00<00:01, 138.10it/s]Loading weights:  42%|████▏     | 123/291 [00:01<00:02, 78.05it/s]Loading weights: 100%|██████████| 291/291 [00:01<00:00, 230.24it/s]
+SQL model loaded successfully!
+
+========================================================================
+ Starting Spider Benchmark Evaluation (200 Samples)
+ Sample Range: 747..946
+ Experiment: E_NO_PLAN — Full pipeline - plan
+ Planner: DISABLED
+ SQL Model: defog/sqlcoder-7b-2
+========================================================================
+
+[1/200] Database: world_1
+Question: Give the names of nations that speak both English and French.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT DISTINCT c.Name FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'English' GROUP BY c.Name HAVING COUNT(DISTINCT cl.Language) = 2 INTERSECT SELECT DISTINCT c.Name FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'French' GROUP BY c.Name HAVING COUNT(DISTINCT cl.Language) = 2;
+Gold SQL:      SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" INTERSECT SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "French"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[2/200] Database: world_1
+Question: What are the names of nations where both English and French are official languages?
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT c.Name FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'English' AND cl.IsOfficial = 'Yes' GROUP BY c.Name HAVING COUNT(DISTINCT cl.Language) = 2 INTERSECT SELECT c.Name FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'French' AND cl.IsOfficial = 'Yes' GROUP BY c.Name HAVING COUNT(DISTINCT cl.Language) = 2;
+Gold SQL:      SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" AND T2.IsOfficial  =  "T" INTERSECT SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "French" AND T2.IsOfficial  =  "T"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[3/200] Database: world_1
+Question: Give the names of countries with English and French as official languages.
+Predicted SQL: SELECT DISTINCT c.Name FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language IN ('English', 'French') AND cl.IsOfficial = 'Yes';
+Gold SQL:      SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" AND T2.IsOfficial  =  "T" INTERSECT SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "French" AND T2.IsOfficial  =  "T"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[4/200] Database: world_1
+Question: What is the number of distinct continents where Chinese is spoken?
+Predicted SQL: SELECT COUNT(DISTINCT c.Continent) FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language IN ('Canton Chinese', 'Chinese', 'Mandarin Chinese');
+Gold SQL:      SELECT COUNT( DISTINCT Continent) FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "Chinese"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[5/200] Database: world_1
+Question: How many continents speak Chinese?
+Predicted SQL: SELECT COUNT(DISTINCT c.Continent) FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language IN ('Chinese', 'Canton Chinese', 'Mandarin Chinese');
+Gold SQL:      SELECT COUNT( DISTINCT Continent) FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "Chinese"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[6/200] Database: world_1
+Question: What are the regions that use English or Dutch?
+Predicted SQL: SELECT DISTINCT c.Region FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language IN ('English', 'Dutch');
+Gold SQL:      SELECT DISTINCT T1.Region FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" OR T2.Language  =  "Dutch"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[7/200] Database: world_1
+Question: Which regions speak Dutch or English?
+Predicted SQL: SELECT c.Region FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language IN ('Dutch', 'English') GROUP BY c.Region ORDER BY c.Region NULLS LAST;
+Gold SQL:      SELECT DISTINCT T1.Region FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" OR T2.Language  =  "Dutch"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[8/200] Database: world_1
+Question: What are the countries where either English or Dutch is the official language ?
+Predicted SQL: SELECT DISTINCT c.Name FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.IsOfficial IN ('Yes', 'TRUE') AND cl.Language IN ('English', 'Dutch') ORDER BY c.Name NULLS LAST;
+Gold SQL:      select t1.name from country as t1 join countrylanguage as t2 on t1.code  =  t2.countrycode where t2.language  =  "english" and isofficial  =  "t" union select t1.name from country as t1 join countrylanguage as t2 on t1.code  =  t2.countrycode where t2.language  =  "dutch" and isofficial  =  "t"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[9/200] Database: world_1
+Question: Which countries have either English or Dutch as an official language?
+Predicted SQL: SELECT DISTINCT c.Name FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.IsOfficial IN ('Yes', 'TRUE') AND cl.Language IN ('English', 'Dutch') ORDER BY c.Name NULLS LAST;
+Gold SQL:      SELECT * FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" AND IsOfficial  =  "T" UNION SELECT * FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "Dutch" AND IsOfficial  =  "T"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[10/200] Database: world_1
+Question: Which language is the most popular on the Asian continent?
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.Continent = 'Asia' GROUP BY countrylanguage.Language ORDER BY countrylanguage.Percentage DESC LIMIT 1;
+Gold SQL:      SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.Continent  =  "Asia" GROUP BY T2.Language ORDER BY COUNT (*) DESC LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[11/200] Database: world_1
+Question: What is the language that is used by the largest number of Asian nations?
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.Continent = 'Asia' GROUP BY countrylanguage.Language ORDER BY COUNT(countrylanguage.CountryCode) DESC LIMIT 1;
+Gold SQL:      SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.Continent  =  "Asia" GROUP BY T2.Language ORDER BY COUNT (*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[12/200] Database: world_1
+Question: Which languages are spoken by only one country in republic governments?
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.GovernmentForm = 'Republic' GROUP BY countrylanguage.Language HAVING COUNT(DISTINCT country.Code) = 1;
+Gold SQL:      SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.GovernmentForm  =  "Republic" GROUP BY T2.Language HAVING COUNT(*)  =  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[13/200] Database: world_1
+Question: What languages are only used by a single country with a republic government?
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.GovernmentForm = 'Republic' GROUP BY countrylanguage.Language HAVING COUNT(countrylanguage.CountryCode) = 1;
+Gold SQL:      SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.GovernmentForm  =  "Republic" GROUP BY T2.Language HAVING COUNT(*)  =  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[14/200] Database: world_1
+Question: Find the city with the largest population that uses English.
+Predicted SQL: SELECT c.Name, c.Population FROM city c JOIN countrylanguage cl ON c.CountryCode = cl.CountryCode WHERE cl.Language = 'English' ORDER BY c.Population DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT T1.Name ,  T1.Population FROM city AS T1 JOIN countrylanguage AS T2 ON T1.CountryCode  =  T2.CountryCode WHERE T2.Language  =  "English" ORDER BY T1.Population DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[15/200] Database: world_1
+Question: What is the most populace city that speaks English?
+Predicted SQL: SELECT c.Name, c.Population FROM city c JOIN countrylanguage cl ON c.CountryCode = cl.CountryCode WHERE cl.Language = 'English' ORDER BY c.Population DESC LIMIT 1;
+Gold SQL:      SELECT T1.Name ,  T1.Population FROM city AS T1 JOIN countrylanguage AS T2 ON T1.CountryCode  =  T2.CountryCode WHERE T2.Language  =  "English" ORDER BY T1.Population DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[16/200] Database: world_1
+Question: Find the name, population and expected life length of asian country with the largest area?
+Predicted SQL: SELECT c.Name, c.Population, c.LifeExpectancy FROM country c WHERE c.Continent = 'Asia' ORDER BY c.SurfaceArea DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT Name ,  Population ,  LifeExpectancy FROM country WHERE Continent  =  "Asia" ORDER BY SurfaceArea DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[17/200] Database: world_1
+Question: What are the name, population, and life expectancy of the largest Asian country by land?
+Predicted SQL: SELECT c.Name, c.Population, c.LifeExpectancy FROM country c WHERE c.Continent = 'Asia' ORDER BY c.Population DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT Name ,  Population ,  LifeExpectancy FROM country WHERE Continent  =  "Asia" ORDER BY SurfaceArea DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[18/200] Database: world_1
+Question: What is average life expectancy in the countries where English is not the official language?
+Predicted SQL: SELECT AVG(c.LifeExpectancy) FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.IsOfficial != 'Official';
+Gold SQL:      SELECT avg(LifeExpectancy) FROM country WHERE Name NOT IN (SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" AND T2.IsOfficial  =  "T")
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[19/200] Database: world_1
+Question: Give the mean life expectancy of countries in which English is not the official language.
+Predicted SQL: SELECT AVG(c.LifeExpectancy) FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.IsOfficial != 'Official';
+Gold SQL:      SELECT avg(LifeExpectancy) FROM country WHERE Name NOT IN (SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English" AND T2.IsOfficial  =  "T")
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[20/200] Database: world_1
+Question: What is the total number of people living in the nations that do not use English?
+Predicted SQL: SELECT SUM(c.Population) AS total_population FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English';
+Gold SQL:      SELECT sum(Population) FROM country WHERE Name NOT IN (SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English")
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[21/200] Database: world_1
+Question: How many people live in countries that do not speak English?
+Predicted SQL: SELECT SUM(c.Population) AS total_population FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English';
+Gold SQL:      SELECT sum(Population) FROM country WHERE Name NOT IN (SELECT T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T2.Language  =  "English")
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[22/200] Database: world_1
+Question: What is the official language spoken in the country whose head of state is Beatrix?
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.HeadOfState = 'Beatrix' AND countrylanguage.IsOfficial = 'Yes' LIMIT 1;
+Gold SQL:      SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.HeadOfState  =  "Beatrix" AND T2.IsOfficial  =  "T"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[23/200] Database: world_1
+Question: What is the official language used in the country the name of whose head of state is Beatrix.
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.HeadOfState = 'Beatrix' AND countrylanguage.IsOfficial = 'Yes' LIMIT 1;
+Gold SQL:      SELECT T2.Language FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE T1.HeadOfState  =  "Beatrix" AND T2.IsOfficial  =  "T"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[24/200] Database: world_1
+Question: What is the total number of unique official languages spoken in the countries that are founded before 1930?
+Predicted SQL: SELECT COUNT(DISTINCT countrylanguage.Language) FROM countrylanguage JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.IndepYear < 1930 AND countrylanguage.IsOfficial = 'Yes';
+Gold SQL:      SELECT count(DISTINCT T2.Language) FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE  IndepYear  <  1930 AND T2.IsOfficial  =  "T"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[25/200] Database: world_1
+Question: For the countries founded before 1930, what is the total number of distinct official languages?
+Predicted SQL: SELECT COUNT(DISTINCT cl.Language) AS total_official_languages FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE c.IndepYear < 1930 AND cl.IsOfficial = 'Yes';
+Gold SQL:      SELECT count(DISTINCT T2.Language) FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode WHERE  IndepYear  <  1930 AND T2.IsOfficial  =  "T"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[26/200] Database: world_1
+Question: What are the countries that have greater surface area than any country in Europe?
+Predicted SQL: SELECT c.Name, c.SurfaceArea FROM country c WHERE c.SurfaceArea > (SELECT MAX(SurfaceArea) FROM country WHERE Continent = 'Europe');
+Gold SQL:      SELECT Name FROM country WHERE SurfaceArea  >  (SELECT min(SurfaceArea) FROM country WHERE Continent  =  "Europe")
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[27/200] Database: world_1
+Question: Which countries have greater area than that of any country in Europe?
+Predicted SQL: SELECT c.Name, c.SurfaceArea FROM country c WHERE c.SurfaceArea > (SELECT MAX(SurfaceArea) FROM country WHERE Continent = 'Europe');
+Gold SQL:      SELECT Name FROM country WHERE SurfaceArea  >  (SELECT min(SurfaceArea) FROM country WHERE Continent  =  "Europe")
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[28/200] Database: world_1
+Question: What are the African countries that have a  population less than any country in Asia?
+Predicted SQL: SELECT c.Name FROM country c WHERE c.Continent = 'Africa' AND c.Population < (SELECT MIN(Population) FROM country WHERE Continent = 'Asia');
+Gold SQL:      SELECT Name FROM country WHERE Continent  =  "Africa"  AND population  <  (SELECT max(population) FROM country WHERE Continent  =  "Asia")
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[29/200] Database: world_1
+Question: Which African countries have a smaller population than that of any country in Asia?
+Predicted SQL: SELECT c.Name FROM country c WHERE c.Population < (SELECT MIN(Population) FROM country WHERE Continent = 'Asia') AND c.Continent = 'Africa';
+Gold SQL:      SELECT Name FROM country WHERE Continent  =  "Africa"  AND population  <  (SELECT min(population) FROM country WHERE Continent  =  "Asia")
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[30/200] Database: world_1
+Question: Which Asian countries have a population that is larger than any country in Africa?
+Predicted SQL: SELECT c.Name FROM country c WHERE c.Continent = 'Asia' AND c.Population > (SELECT MAX(Population) FROM country WHERE Continent = 'Africa');
+Gold SQL:      SELECT Name FROM country WHERE Continent  =  "Asia"  AND population  >  (SELECT max(population) FROM country WHERE Continent  =  "Africa")
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[31/200] Database: world_1
+Question: What are the Asian countries which have a population larger than that of any country in Africa?
+Predicted SQL: SELECT c.Name, c.Population FROM country c WHERE c.Continent = 'Asia' AND c.Population > (SELECT MAX(Population) FROM country WHERE Continent = 'Africa');
+Gold SQL:      SELECT Name FROM country WHERE Continent  =  "Asia"  AND population  >  (SELECT min(population) FROM country WHERE Continent  =  "Africa")
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Bangladesh', 129155000), ('China', 1277558000), ('Indonesia', 212107000)]
+DEBUG GOLD RESULT: [('Afghanistan',), ('United Arab Emirates',), ('Armenia',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[32/200] Database: world_1
+Question: What are the country codes for countries that do not speak English?
+Predicted SQL: SELECT DISTINCT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English';
+Gold SQL:      SELECT CountryCode FROM countrylanguage EXCEPT SELECT CountryCode FROM countrylanguage WHERE LANGUAGE  =  "English"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[33/200] Database: world_1
+Question: Return the country codes for countries that do not speak English.
+Predicted SQL: SELECT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English';
+Gold SQL:      SELECT CountryCode FROM countrylanguage EXCEPT SELECT CountryCode FROM countrylanguage WHERE LANGUAGE  =  "English"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[34/200] Database: world_1
+Question: What are the country codes of countries where people use languages other than English?
+Predicted SQL: SELECT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English';
+Gold SQL:      SELECT DISTINCT CountryCode FROM countrylanguage WHERE LANGUAGE != "English"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[35/200] Database: world_1
+Question: Give the country codes for countries in which people speak langauges that are not English.
+Predicted SQL: SELECT DISTINCT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English';
+Gold SQL:      SELECT DISTINCT CountryCode FROM countrylanguage WHERE LANGUAGE != "English"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[36/200] Database: world_1
+Question: What are the codes of the countries that do not speak English and whose government forms are not Republic?
+Predicted SQL: SELECT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English' AND c.GovernmentForm != 'Republic' ORDER BY c.Code NULLS LAST;
+Gold SQL:      SELECT Code FROM country WHERE GovernmentForm != "Republic" EXCEPT SELECT CountryCode FROM countrylanguage WHERE LANGUAGE  =  "English"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[37/200] Database: world_1
+Question: Return the codes of countries that do not speak English and do not have Republics for governments.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language != 'English' AND c.GovernmentForm != 'Republic' ORDER BY c.Code NULLS LAST;
+Gold SQL:      SELECT Code FROM country WHERE GovernmentForm != "Republic" EXCEPT SELECT CountryCode FROM countrylanguage WHERE LANGUAGE  =  "English"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[38/200] Database: world_1
+Question: Which cities are in European countries where English is not the official language?
+Predicted SQL: SELECT c.Name FROM city c JOIN country ct ON c.CountryCode = ct.Code JOIN countrylanguage cl ON ct.Code = cl.CountryCode WHERE ct.Continent = 'Europe' AND cl.Language != 'English' ORDER BY c.Name NULLS LAST;
+Gold SQL:      SELECT DISTINCT T2.Name FROM country AS T1 JOIN city AS T2 ON T2.CountryCode  =  T1.Code WHERE T1.Continent  =  'Europe' AND T1.Name NOT IN (SELECT T3.Name FROM country AS T3 JOIN countrylanguage AS T4 ON T3.Code  =  T4.CountryCode WHERE T4.IsOfficial  =  'T' AND T4.Language  =  'English')
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[39/200] Database: world_1
+Question: What are the names of cities in Europe for which English is not the official language?
+WARNING:sql_p_work.orchestrator:schema error: no such table: countrycountrylanguage
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT c.Name FROM city c JOIN countrylanguage cl ON c.CountryCode = cl.CountryCode WHERE cl.IsOfficial != 'official' AND c.CountryCode IN (SELECT Code FROM country WHERE Continent = 'Europe');
+Gold SQL:      SELECT DISTINCT T2.Name FROM country AS T1 JOIN city AS T2 ON T2.CountryCode  =  T1.Code WHERE T1.Continent  =  'Europe' AND T1.Name NOT IN (SELECT T3.Name FROM country AS T3 JOIN countrylanguage AS T4 ON T3.Code  =  T4.CountryCode WHERE T4.IsOfficial  =  'T' AND T4.Language  =  'English')
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[40/200] Database: world_1
+Question: Which unique cities are in Asian countries where Chinese is the official language ?
+WARNING:sql_p_work.orchestrator:schema error: no such table: countrycountrylanguage
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT c.Name FROM city c JOIN countrylanguage cl ON c.CountryCode = cl.CountryCode WHERE cl.Language = 'Chinese' AND cl.IsOfficial = 'Yes' AND c.CountryCode IN (SELECT co.Code FROM country co WHERE co.Continent = 'Asia');
+Gold SQL:      select distinct t3.name from country as t1 join countrylanguage as t2 on t1.code  =  t2.countrycode join city as t3 on t1.code  =  t3.countrycode where t2.isofficial  =  't' and t2.language  =  'chinese' and t1.continent  =  "asia"
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[41/200] Database: world_1
+Question: Return the different names of cities that are in Asia and for which Chinese is the official language.
+WARNING:sql_p_work.orchestrator:schema error: no such table: countrycountrylanguage
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT c.Name FROM city c JOIN countrylanguage cl ON c.CountryCode = cl.CountryCode WHERE cl.Language = 'Chinese' AND c.CountryCode IN (SELECT co.Code FROM country co WHERE co.Continent = 'Asia');
+Gold SQL:      SELECT DISTINCT T3.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode JOIN city AS T3 ON T1.Code  =  T3.CountryCode WHERE T2.IsOfficial  =  'T' AND T2.Language  =  'Chinese' AND T1.Continent  =  "Asia"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[42/200] Database: world_1
+Question: What are the name, independence year, and surface area of the country with the smallest population?
+Predicted SQL: SELECT c.Name, c.IndepYear, c.SurfaceArea FROM country c ORDER BY c.Population ASC LIMIT 1;
+Gold SQL:      SELECT Name ,  SurfaceArea ,  IndepYear FROM country ORDER BY Population LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[43/200] Database: world_1
+Question: Give the name, year of independence, and surface area of the country that has the lowest population.
+Predicted SQL: SELECT c.Name, c.IndepYear, c.SurfaceArea FROM country c ORDER BY c.Population ASC LIMIT 1;
+Gold SQL:      SELECT Name ,  SurfaceArea ,  IndepYear FROM country ORDER BY Population LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[44/200] Database: world_1
+Question: What are the population, name and leader of the country with the largest area?
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.Leader
+Predicted SQL: SELECT c.Name, c.HeadOfState, c.SurfaceArea, rank() OVER (ORDER BY c.SurfaceArea DESC) AS Rank FROM country c ORDER BY Rank ASC LIMIT 1;
+Gold SQL:      SELECT Name ,  population ,  HeadOfState FROM country ORDER BY SurfaceArea DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=4, gold=3
+DEBUG PRED RESULT: [('Russian Federation', 'Vladimir Putin', 17075400.0, 1)]
+DEBUG GOLD RESULT: [('Russian Federation', 146934000, 'Vladimir Putin')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[45/200] Database: world_1
+Question: Give the name, population, and head of state for the country that has the largest area.
+Predicted SQL: SELECT c.Name, c.Population, c.HeadOfState FROM country c ORDER BY c.SurfaceArea DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT Name ,  population ,  HeadOfState FROM country ORDER BY SurfaceArea DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[46/200] Database: world_1
+Question: Return the country name and the numbers of languages spoken for each country that speaks at least 3 languages.
+Predicted SQL: SELECT c.Name, COUNT(cl.Language) AS language_count FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode GROUP BY c.Name HAVING COUNT(cl.Language) >= 3 ORDER BY language_count DESC NULLS LAST;
+Gold SQL:      SELECT COUNT(T2.Language) ,  T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode GROUP BY T1.Name HAVING COUNT(*)  >  2
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[47/200] Database: world_1
+Question: What are the names of countries that speak more than 2 languages, as well as how many languages they speak?
+Predicted SQL: SELECT c.Name, COUNT(cl.Language) AS language_count FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode GROUP BY c.Name HAVING COUNT(cl.Language) > 2 ORDER BY language_count DESC NULLS LAST;
+Gold SQL:      SELECT COUNT(T2.Language) ,  T1.Name FROM country AS T1 JOIN countrylanguage AS T2 ON T1.Code  =  T2.CountryCode GROUP BY T1.Name HAVING COUNT(*)  >  2
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[48/200] Database: world_1
+Question: Find the number of cities in each district whose population is greater than the average population of cities?
+Predicted SQL: SELECT c.District, COUNT(c.ID) AS city_count FROM city c WHERE c.Population > (SELECT AVG(c2.Population) FROM city c2) GROUP BY c.District ORDER BY city_count DESC NULLS LAST;
+Gold SQL:      SELECT count(*) ,  District FROM city WHERE Population  >  (SELECT avg(Population) FROM city) GROUP BY District
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[49/200] Database: world_1
+Question: How many cities in each district have a population that is above the average population across all cities?
+Predicted SQL: SELECT c.District, AVG(c.Population) AS average_population, COUNT(c.ID) AS city_count FROM city c GROUP BY c.District HAVING AVG(c.Population) < c.Population ORDER BY city_count DESC NULLS LAST;
+Gold SQL:      SELECT count(*) ,  District FROM city WHERE Population  >  (SELECT avg(Population) FROM city) GROUP BY District
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [('England', 281387.92957746476, 71), ('São Paulo', 381405.3043478261, 69), ('California', 245833.91176470587, 68)]
+DEBUG GOLD RESULT: [(1, 'Abidjan'), (1, 'Abu Dhabi'), (1, 'Adana')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[50/200] Database: world_1
+Question: Find the government form name and total population for each government form whose average life expectancy is longer than 72.
+Predicted SQL: SELECT c.GovernmentForm, SUM(c.Population) AS total_population FROM country c WHERE c.LifeExpectancy > 72 GROUP BY c.GovernmentForm ORDER BY total_population DESC NULLS LAST;
+Gold SQL:      SELECT sum(Population) ,  GovernmentForm FROM country GROUP BY GovernmentForm HAVING avg(LifeExpectancy)  >  72
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[51/200] Database: world_1
+Question: What are the different government forms and what is the total population of each for government forms that have an average life expectancy greater than 72?
+Predicted SQL: SELECT c.GovernmentForm, SUM(c.Population) AS total_population FROM country c WHERE c.LifeExpectancy > 72 GROUP BY c.GovernmentForm ORDER BY total_population DESC NULLS LAST;
+Gold SQL:      SELECT sum(Population) ,  GovernmentForm FROM country GROUP BY GovernmentForm HAVING avg(LifeExpectancy)  >  72
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[52/200] Database: world_1
+Question: Find the average life expectancy and total population for each continent where the average life expectancy is shorter than 72?
+Predicted SQL: SELECT AVG(c.LifeExpectancy) AS average_life_expectancy, SUM(c.Population) AS total_population, c.Continent FROM country AS c WHERE c.LifeExpectancy < 72 GROUP BY c.Continent ORDER BY average_life_expectancy DESC;
+Gold SQL:      SELECT sum(Population) ,  avg(LifeExpectancy) ,  Continent FROM country GROUP BY Continent HAVING avg(LifeExpectancy)  <  72
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[53/200] Database: world_1
+Question: What are the different continents and the total popuation and average life expectancy corresponding to each, for continents that have an average life expectancy less than 72?
+Predicted SQL: SELECT c.Continent, SUM(c.Population) AS total_population, AVG(c.LifeExpectancy) AS average_life_expectancy FROM country c WHERE c.LifeExpectancy < 72 GROUP BY c.Continent ORDER BY total_population DESC NULLS LAST;
+Gold SQL:      SELECT sum(Population) ,  avg(LifeExpectancy) ,  Continent FROM country GROUP BY Continent HAVING avg(LifeExpectancy)  <  72
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[54/200] Database: world_1
+Question: What are the names and areas of countries with the top 5 largest area?
+Predicted SQL: SELECT c.Name, c.Region, c.SurfaceArea FROM country c ORDER BY c.SurfaceArea DESC NULLS LAST LIMIT 5;
+Gold SQL:      SELECT Name ,  SurfaceArea FROM country ORDER BY SurfaceArea DESC LIMIT 5
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [('Russian Federation', 'Eastern Europe', 17075400.0), ('Antarctica', 'Antarctica', 13120000.0), ('Canada', 'North America', 9970610.0)]
+DEBUG GOLD RESULT: [('Russian Federation', 17075400.0), ('Antarctica', 13120000.0), ('Canada', 9970610.0)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[55/200] Database: world_1
+Question: Return the names and surface areas of the 5 largest countries.
+Predicted SQL: SELECT c.Name, c.SurfaceArea FROM country c ORDER BY c.SurfaceArea DESC NULLS LAST LIMIT 5;
+Gold SQL:      SELECT Name ,  SurfaceArea FROM country ORDER BY SurfaceArea DESC LIMIT 5
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[56/200] Database: world_1
+Question: What are names of countries with the top 3 largest population?
+Predicted SQL: SELECT c.Name FROM country c ORDER BY c.Population DESC NULLS LAST LIMIT 3;
+Gold SQL:      SELECT Name FROM country ORDER BY Population DESC LIMIT 3
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[57/200] Database: world_1
+Question: Return the names of the 3 most populated countries.
+Predicted SQL: SELECT c.Name, c.Population FROM country c ORDER BY c.Population DESC NULLS LAST LIMIT 3;
+Gold SQL:      SELECT Name FROM country ORDER BY Population DESC LIMIT 3
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('China', 1277558000), ('India', 1013662000), ('United States', 278357000)]
+DEBUG GOLD RESULT: [('China',), ('India',), ('United States',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[58/200] Database: world_1
+Question: What are the names of the nations with the 3 lowest populations?
+Predicted SQL: SELECT c.Name FROM country c ORDER BY c.Population ASC NULLS LAST LIMIT 3;
+Gold SQL:      SELECT Name FROM country ORDER BY Population ASC LIMIT 3
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[59/200] Database: world_1
+Question: Return the names of the 3 countries with the fewest people.
+Predicted SQL: SELECT c.Name FROM country c ORDER BY c.Population ASC LIMIT 3;
+Gold SQL:      SELECT Name FROM country ORDER BY Population ASC LIMIT 3
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[60/200] Database: world_1
+Question: how many countries are in Asia?
+Predicted SQL: SELECT COUNT(DISTINCT c.Code) FROM country c WHERE c.Continent = 'Asia';
+Gold SQL:      SELECT count(*) FROM country WHERE continent  =  "Asia"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[61/200] Database: world_1
+Question: Count the number of countries in Asia.
+Predicted SQL: SELECT COUNT(DISTINCT c.Code) FROM country c WHERE c.Continent = 'Asia';
+Gold SQL:      SELECT count(*) FROM country WHERE continent  =  "Asia"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[62/200] Database: world_1
+Question: What are the names of the countries that are in the continent of Europe and have a population of 80000?
+Predicted SQL: SELECT c.Name FROM country c WHERE c.Continent = 'Europe' AND c.Population = 80000;
+Gold SQL:      SELECT Name FROM country WHERE continent  =  "Europe" AND Population  =  "80000"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[63/200] Database: world_1
+Question: Give the names of countries that are in Europe and have a population equal to 80000.
+Predicted SQL: SELECT c.Name FROM country c WHERE c.Continent = 'Europe' AND c.Population = 80000;
+Gold SQL:      SELECT Name FROM country WHERE continent  =  "Europe" AND Population  =  "80000"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[64/200] Database: world_1
+Question: What is the total population and average area of countries in the continent of North America whose area is bigger than 3000 ?
+Predicted SQL: SELECT SUM(c.Population) AS total_population, AVG(c.SurfaceArea) AS average_area FROM country c WHERE c.Continent = 'North America' AND c.SurfaceArea > 3000;
+Gold SQL:      select sum(population) ,  avg(surfacearea) from country where continent  =  "north america" and surfacearea  >  3000
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[65/200] Database: world_1
+Question: Give the total population and average surface area corresponding to countries in North America that have a surface area greater than 3000 .
+Predicted SQL: SELECT SUM(c.Population) AS total_population, AVG(c.SurfaceArea) AS average_surface_area FROM country c WHERE c.Continent = 'North America' AND c.SurfaceArea > 3000;
+Gold SQL:      select sum(population) ,  avg(surfacearea) from country where continent  =  "north america" and surfacearea  >  3000
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[66/200] Database: world_1
+Question: What are the cities whose population is between 160000 and 900000?
+Predicted SQL: SELECT c.Name FROM city c WHERE c.Population BETWEEN 160000 AND 900000 ORDER BY c.Name NULLS LAST;
+Gold SQL:      SELECT name FROM city WHERE Population BETWEEN 160000 AND 900000
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[67/200] Database: world_1
+Question: Return the names of cities that have a population between 160000 and 900000 .
+Predicted SQL: SELECT c.Name FROM city c WHERE c.Population BETWEEN 160000 AND 900000 ORDER BY c.Name NULLS LAST;
+Gold SQL:      select name from city where population between 160000 and 900000
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[68/200] Database: world_1
+Question: Which language is spoken by the largest number of countries?
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage GROUP BY countrylanguage.Language ORDER BY COUNT(countrylanguage.CountryCode) DESC LIMIT 1;
+Gold SQL:      SELECT LANGUAGE FROM countrylanguage GROUP BY LANGUAGE ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[69/200] Database: world_1
+Question: Give the language that is spoken in the most countries.
+Predicted SQL: SELECT countrylanguage.Language FROM countrylanguage GROUP BY countrylanguage.Language ORDER BY COUNT(countrylanguage.CountryCode) DESC LIMIT 1;
+Gold SQL:      SELECT LANGUAGE FROM countrylanguage GROUP BY LANGUAGE ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[70/200] Database: world_1
+Question: What is the language spoken by the largest percentage of people in each country?
+Predicted SQL: SELECT c.Name, l.Language, l.Percentage FROM country c JOIN countrylanguage l ON c.Code = l.CountryCode ORDER BY l.Percentage DESC;
+Gold SQL:      SELECT LANGUAGE ,  CountryCode ,  max(Percentage) FROM countrylanguage GROUP BY CountryCode
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[71/200] Database: world_1
+Question: What are the country codes of the different countries, and what are the languages spoken by the greatest percentage of people for each?
+Predicted SQL: SELECT DISTINCT c.Code, l.Language, l.Percentage FROM country AS c JOIN countrylanguage AS l ON c.Code = l.CountryCode ORDER BY c.Code, l.Percentage DESC;
+Gold SQL:      SELECT LANGUAGE ,  CountryCode ,  max(Percentage) FROM countrylanguage GROUP BY CountryCode
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[72/200] Database: world_1
+Question: What is the total number of countries where Spanish is spoken by the largest percentage of people?
+Predicted SQL: SELECT COUNT(DISTINCT c.Code) AS total_countries FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'Spanish' GROUP BY c.Code ORDER BY cl.Percentage DESC LIMIT 1;
+Gold SQL:      SELECT count(*) ,   max(Percentage) FROM countrylanguage WHERE LANGUAGE  =  "Spanish" GROUP BY CountryCode
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [(1,)]
+DEBUG GOLD RESULT: [(1, 7.4), (1, 44.6), (1, 96.8)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[73/200] Database: world_1
+Question: Count the number of countries for which Spanish is the predominantly spoken language.
+Predicted SQL: SELECT COUNT(DISTINCT c.Code) AS number_of_countries FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'Spanish' GROUP BY c.Code HAVING SUM(cl.Percentage) > 0.9;
+Gold SQL:      SELECT count(*) ,   max(Percentage) FROM countrylanguage WHERE LANGUAGE  =  "Spanish" GROUP BY CountryCode
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [(1,), (1,), (1,)]
+DEBUG GOLD RESULT: [(1, 7.4), (1, 44.6), (1, 96.8)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[74/200] Database: world_1
+Question: What are the codes of countries where Spanish is spoken by the largest percentage of people?
+Predicted SQL: SELECT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'Spanish' GROUP BY c.Code ORDER BY cl.Percentage DESC LIMIT 1;
+Gold SQL:      SELECT CountryCode ,  max(Percentage) FROM countrylanguage WHERE LANGUAGE  =  "Spanish" GROUP BY CountryCode
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [('SLV',)]
+DEBUG GOLD RESULT: [('ABW', 7.4), ('AND', 44.6), ('ARG', 96.8)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[75/200] Database: world_1
+Question: Return the codes of countries for which Spanish is the predominantly spoken language.
+Predicted SQL: SELECT c.Code FROM country c JOIN countrylanguage cl ON c.Code = cl.CountryCode WHERE cl.Language = 'Spanish' GROUP BY c.Code ORDER BY COUNT(cl.Language) DESC NULLS LAST;
+Gold SQL:      SELECT CountryCode ,  max(Percentage) FROM countrylanguage WHERE LANGUAGE  =  "Spanish" GROUP BY CountryCode
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [('VIR',), ('VEN',), ('USA',)]
+DEBUG GOLD RESULT: [('ABW', 7.4), ('AND', 44.6), ('ARG', 96.8)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[76/200] Database: orchestra
+Question: How many conductors are there?
+Predicted SQL: SELECT COUNT(DISTINCT c.Conductor_ID) FROM conductor c;
+Gold SQL:      SELECT count(*) FROM conductor
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[77/200] Database: orchestra
+Question: Count the number of conductors.
+Predicted SQL: SELECT COUNT(DISTINCT c.Conductor_ID) FROM conductor c;
+Gold SQL:      SELECT count(*) FROM conductor
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[78/200] Database: orchestra
+Question: List the names of conductors in ascending order of age.
+Predicted SQL: SELECT c.Name FROM conductor c ORDER BY c.Age ASC;
+Gold SQL:      SELECT Name FROM conductor ORDER BY Age ASC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[79/200] Database: orchestra
+Question: What are the names of conductors, ordered by age?
+Predicted SQL: SELECT c.Name FROM conductor c ORDER BY c.Age NULLS LAST;
+Gold SQL:      SELECT Name FROM conductor ORDER BY Age ASC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[80/200] Database: orchestra
+Question: What are the names of conductors whose nationalities are not "USA"?
+Predicted SQL: SELECT c.Name FROM conductor c WHERE c.Nationality != 'USA';
+Gold SQL:      SELECT Name FROM conductor WHERE Nationality != 'USA'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[81/200] Database: orchestra
+Question: Return the names of conductors that do not have the nationality "USA".
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT c.Name FROM conductor c WHERE c.Nationality not LIKE '%USA%' ORDER BY c.Name NULLS LAST;
+Gold SQL:      SELECT Name FROM conductor WHERE Nationality != 'USA'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[82/200] Database: orchestra
+Question: What are the record companies of orchestras in descending order of years in which they were founded?
+Predicted SQL: SELECT o.Record_Company FROM orchestra o ORDER BY o.Year_of_Founded DESC;
+Gold SQL:      SELECT Record_Company FROM orchestra ORDER BY Year_of_Founded DESC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[83/200] Database: orchestra
+Question: Return the record companies of orchestras, sorted descending by the years in which they were founded.
+Predicted SQL: SELECT o.Record_Company FROM orchestra o ORDER BY o.Year_of_Founded DESC;
+Gold SQL:      SELECT Record_Company FROM orchestra ORDER BY Year_of_Founded DESC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[84/200] Database: orchestra
+Question: What is the average attendance of shows?
+Predicted SQL: SELECT AVG(s.Attendance) AS average_attendance FROM show s;
+Gold SQL:      SELECT avg(Attendance) FROM SHOW
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[85/200] Database: orchestra
+Question: Return the average attendance across all shows.
+Predicted SQL: SELECT AVG(s.Attendance) AS average_attendance FROM show s;
+Gold SQL:      SELECT avg(Attendance) FROM SHOW
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[86/200] Database: orchestra
+Question: What are the maximum and minimum share of performances whose type is not "Live final".
+Predicted SQL: SELECT MAX(p.Share) AS max_share, MIN(p.Share) AS min_share FROM performance p WHERE p.Type != 'Live final';
+Gold SQL:      SELECT max(SHARE) ,  min(SHARE) FROM performance WHERE TYPE != "Live final"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[87/200] Database: orchestra
+Question: Return the maximum and minimum shares for performances that do not have the type "Live final".
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT MAX(p.Share) AS max_share, MIN(p.Share) AS min_share FROM performance p WHERE p.Type != 'Live final';
+Gold SQL:      SELECT max(SHARE) ,  min(SHARE) FROM performance WHERE TYPE != "Live final"
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[88/200] Database: orchestra
+Question: How many different nationalities do conductors have?
+Predicted SQL: SELECT COUNT(DISTINCT c.Nationality) FROM conductor c;
+Gold SQL:      SELECT count(DISTINCT Nationality) FROM conductor
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[89/200] Database: orchestra
+Question: Count the number of different nationalities of conductors.
+Predicted SQL: SELECT COUNT(DISTINCT c.Nationality) FROM conductor c;
+Gold SQL:      SELECT count(DISTINCT Nationality) FROM conductor
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[90/200] Database: orchestra
+Question: List names of conductors in descending order of years of work.
+Predicted SQL: SELECT c.Name FROM conductor c ORDER BY c.Year_of_Work DESC;
+Gold SQL:      SELECT Name FROM conductor ORDER BY Year_of_Work DESC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[91/200] Database: orchestra
+Question: What are the names of conductors, sorted descending by the number of years they have worked?
+Predicted SQL: SELECT c.Name FROM conductor c ORDER BY c.Year_of_Work DESC;
+Gold SQL:      SELECT Name FROM conductor ORDER BY Year_of_Work DESC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[92/200] Database: orchestra
+Question: List the name of the conductor with the most years of work.
+Predicted SQL: SELECT c.Name FROM conductor AS c GROUP BY c.Name ORDER BY MAX(c.Year_of_Work) DESC LIMIT 1;
+Gold SQL:      SELECT Name FROM conductor ORDER BY Year_of_Work DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[93/200] Database: orchestra
+Question: What is the name of the conductor who has worked the greatest number of years?
+Predicted SQL: SELECT c.Name, MAX(c.Year_of_Work) AS max_years_worked FROM conductor c GROUP BY c.Name ORDER BY max_years_worked DESC LIMIT 1;
+Gold SQL:      SELECT Name FROM conductor ORDER BY Year_of_Work DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Robert Craft', 21)]
+DEBUG GOLD RESULT: [('Robert Craft',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[94/200] Database: orchestra
+Question: Show the names of conductors and the orchestras they have conducted.
+Predicted SQL: SELECT c.Name, o.Orchestra FROM conductor c JOIN orchestra o ON c.Conductor_ID = o.Conductor_ID;
+Gold SQL:      SELECT T1.Name ,  T2.Orchestra FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[95/200] Database: orchestra
+Question: What are the names of conductors as well as the corresonding orchestras that they have conducted?
+Predicted SQL: SELECT c.Name, o.Orchestra FROM conductor c JOIN orchestra o ON c.Conductor_ID = o.Conductor_ID;
+Gold SQL:      SELECT T1.Name ,  T2.Orchestra FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[96/200] Database: orchestra
+Question: Show the names of conductors that have conducted more than one orchestras.
+Predicted SQL: SELECT c.Name FROM conductor c JOIN (SELECT o.Conductor_ID FROM orchestra o GROUP BY o.Conductor_ID HAVING COUNT(o.Orchestra_ID) > 1) AS subquery ON c.Conductor_ID = subquery.conductor_id;
+Gold SQL:      SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID GROUP BY T2.Conductor_ID HAVING COUNT(*)  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[97/200] Database: orchestra
+Question: What are the names of conductors who have conducted at more than one orchestra?
+Predicted SQL: SELECT c.Name FROM conductor c JOIN orchestra o ON c.Conductor_ID = o.Conductor_ID GROUP BY c.Name HAVING COUNT(DISTINCT o.Orchestra_ID) > 1;
+Gold SQL:      SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID GROUP BY T2.Conductor_ID HAVING COUNT(*)  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[98/200] Database: orchestra
+Question: Show the name of the conductor that has conducted the most number of orchestras.
+Predicted SQL: SELECT c.Name, COUNT(o.Orchestra_ID) AS num_orchestras FROM conductor c JOIN orchestra o ON c.Conductor_ID = o.Conductor_ID GROUP BY c.Name ORDER BY num_orchestras DESC LIMIT 1;
+Gold SQL:      SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID GROUP BY T2.Conductor_ID ORDER BY COUNT(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Valeri Gergiev', 1)]
+DEBUG GOLD RESULT: [('Michael Tilson Thomas',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[99/200] Database: orchestra
+Question: What is the name of the conductor who has conducted the most orchestras?
+Predicted SQL: SELECT c.Name, COUNT(o.Orchestra_ID) AS num_orchestras FROM conductor c JOIN orchestra o ON c.Conductor_ID = o.Conductor_ID GROUP BY c.Name ORDER BY num_orchestras DESC LIMIT 1;
+Gold SQL:      SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID GROUP BY T2.Conductor_ID ORDER BY COUNT(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Valeri Gergiev', 1)]
+DEBUG GOLD RESULT: [('Michael Tilson Thomas',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[100/200] Database: orchestra
+Question: Please show the name of the conductor that has conducted orchestras founded after 2008.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT c.Name FROM conductor c JOIN orchestra o ON c.Conductor_ID = o.Conductor_ID WHERE EXTRACT(YEAR FROM o.Year_of_Founded::DATE) > 2008;
+Gold SQL:      SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID WHERE Year_of_Founded  >  2008
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[101/200] Database: orchestra
+Question: What are the names of conductors who have conducted orchestras founded after the year 2008?
+Predicted SQL: SELECT c.Name FROM conductor c JOIN orchestra o ON c.Conductor_ID = o.Conductor_ID WHERE o.Year_of_Founded > 2008;
+Gold SQL:      SELECT T1.Name FROM conductor AS T1 JOIN orchestra AS T2 ON T1.Conductor_ID  =  T2.Conductor_ID WHERE Year_of_Founded  >  2008
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[102/200] Database: orchestra
+Question: Please show the different record companies and the corresponding number of orchestras.
+WARNING:sql_p_work.orchestrator:schema error: no such table: orchestra_performance
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such table: record_company
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such column: p.Show_ID
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.orchestra
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.orchestra
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.orchestra
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.orchestra
+Predicted SQL: SELECT rc.Orchestra, COUNT(DISTINCT o.Orchestra_ID) AS num_orchestras FROM orchestra o JOIN conductor c ON o.Conductor_ID = c.Conductor_ID JOIN performance op ON o.Orchestra_ID = op.Orchestra_ID JOIN performance p ON op.Performance_ID = p.Performance_ID JOIN show s ON s.Show_ID = s.Show_ID JOIN orchestra rc ON s.orchestra = rc.Orchestra_ID GROUP BY rc.Orchestra ORDER BY num_orchestras DESC NULLS LAST;
+Gold SQL:      SELECT Record_Company ,  COUNT(*) FROM orchestra GROUP BY Record_Company
+--> Result: FAILED (Prediction execution error: no such column: s.orchestra)
+------------------------------------------------------------------------
+[103/200] Database: orchestra
+Question: How many orchestras does each record company manage?
+WARNING:sql_p_work.orchestrator:schema error: no such table: record_company
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT rc.Orchestra, COUNT(DISTINCT o.Orchestra_ID) AS number_of_orchestras FROM orchestra o JOIN orchestra rc ON o.Orchestra = rc.Orchestra GROUP BY rc.Orchestra ORDER BY number_of_orchestras DESC NULLS LAST;
+Gold SQL:      SELECT Record_Company ,  COUNT(*) FROM orchestra GROUP BY Record_Company
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[104/200] Database: orchestra
+Question: Please show the record formats of orchestras in ascending order of count.
+Predicted SQL: SELECT o.Record_Company, COUNT(*) AS COUNT FROM orchestra o GROUP BY o.Record_Company ORDER BY COUNT ASC;
+Gold SQL:      SELECT Major_Record_Format FROM orchestra GROUP BY Major_Record_Format ORDER BY COUNT(*) ASC
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Columbia Masterworks', 1), ('Delos Records', 1), ('Deutsche Grammophon', 1)]
+DEBUG GOLD RESULT: [('CD / LP',), ('DVD',), ('CD',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[105/200] Database: orchestra
+Question: What are the major record formats of orchestras, sorted by their frequency?
+Predicted SQL: SELECT o.Record_Company, COUNT(*) AS frequency FROM orchestra o GROUP BY o.Record_Company ORDER BY frequency DESC;
+Gold SQL:      SELECT Major_Record_Format FROM orchestra GROUP BY Major_Record_Format ORDER BY COUNT(*) ASC
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Decca Records', 2), ('RCA', 1), ('Philips Classics Records', 1)]
+DEBUG GOLD RESULT: [('CD / LP',), ('DVD',), ('CD',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[106/200] Database: orchestra
+Question: List the record company shared by the most number of orchestras.
+Predicted SQL: SELECT o.Record_Company, COUNT(o.Orchestra_ID) AS COUNT FROM orchestra o GROUP BY o.Record_Company ORDER BY COUNT DESC LIMIT 1;
+Gold SQL:      SELECT Record_Company FROM orchestra GROUP BY Record_Company ORDER BY COUNT(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Decca Records', 2)]
+DEBUG GOLD RESULT: [('Decca Records',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[107/200] Database: orchestra
+Question: What is the record company used by the greatest number of orchestras?
+Predicted SQL: SELECT o.Record_Company, COUNT(o.Orchestra_ID) AS COUNT FROM orchestra o GROUP BY o.Record_Company ORDER BY COUNT DESC LIMIT 1;
+Gold SQL:      SELECT Record_Company FROM orchestra GROUP BY Record_Company ORDER BY COUNT(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Decca Records', 2)]
+DEBUG GOLD RESULT: [('Decca Records',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[108/200] Database: orchestra
+Question: List the names of orchestras that have no performance.
+Predicted SQL: SELECT DISTINCT o.Orchestra FROM orchestra o LEFT JOIN performance p ON o.Orchestra_ID = p.Orchestra_ID WHERE p.Orchestra_ID IS NULL;
+Gold SQL:      SELECT Orchestra FROM orchestra WHERE Orchestra_ID NOT IN (SELECT Orchestra_ID FROM performance)
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[109/200] Database: orchestra
+Question: What are the orchestras that do not have any performances?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT o.Orchestra FROM orchestra o LEFT JOIN performance p ON o.Orchestra_ID = p.Orchestra_ID WHERE p.Orchestra_ID IS NULL;
+Gold SQL:      SELECT Orchestra FROM orchestra WHERE Orchestra_ID NOT IN (SELECT Orchestra_ID FROM performance)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[110/200] Database: orchestra
+Question: Show the record companies shared by orchestras founded before 2003 and after 2003.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: population_bounds_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: population_bounds_to_intersect
+Predicted SQL: SELECT o.Record_Company FROM orchestra o WHERE o.Year_of_Founded < 2003 INTERSECT SELECT o.Record_Company FROM orchestra o WHERE o.Year_of_Founded > 2003;
+Gold SQL:      SELECT Record_Company FROM orchestra WHERE Year_of_Founded  <  2003 INTERSECT SELECT Record_Company FROM orchestra WHERE Year_of_Founded  >  2003
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[111/200] Database: orchestra
+Question: What are the record companies that are used by both orchestras founded before 2003 and those founded after 2003?
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT DISTINCT o.Record_Company FROM orchestra o JOIN performance p ON o.Orchestra_ID = p.Orchestra_ID WHERE EXTRACT(YEAR FROM p.Date::DATE) < 2003 AND o.Orchestra_ID IN (SELECT o.Orchestra_ID FROM orchestra o JOIN performance p ON o.Orchestra_ID = p.Orchestra_ID WHERE EXTRACT(YEAR FROM p.Date::DATE) > 2003);
+Gold SQL:      SELECT Record_Company FROM orchestra WHERE Year_of_Founded  <  2003 INTERSECT SELECT Record_Company FROM orchestra WHERE Year_of_Founded  >  2003
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[112/200] Database: orchestra
+Question: Find the number of orchestras whose record format is "CD" or "DVD".
+Predicted SQL: SELECT COUNT(DISTINCT o.Orchestra_ID) FROM orchestra o WHERE o.Major_Record_Format IN ('CD', 'DVD');
+Gold SQL:      SELECT COUNT(*) FROM orchestra WHERE Major_Record_Format  =  "CD" OR Major_Record_Format  =  "DVD"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[113/200] Database: orchestra
+Question: Count the number of orchestras that have CD or DVD as their record format.
+Predicted SQL: SELECT COUNT(DISTINCT o.Orchestra_ID) FROM orchestra o WHERE o.Major_Record_Format IN ('CD', 'DVD');
+Gold SQL:      SELECT COUNT(*) FROM orchestra WHERE Major_Record_Format  =  "CD" OR Major_Record_Format  =  "DVD"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[114/200] Database: orchestra
+Question: Show the years in which orchestras that have given more than one performance are founded.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT EXTRACT(YEAR FROM p.Date) AS YEAR FROM performance p JOIN orchestra o ON p.Orchestra_ID = o.Orchestra_ID GROUP BY o.Orchestra_ID, EXTRACT(YEAR FROM p.Date) HAVING COUNT(DISTINCT p.Performance_ID) > 1;
+Gold SQL:      SELECT Year_of_Founded FROM orchestra AS T1 JOIN performance AS T2 ON T1.Orchestra_ID  =  T2.Orchestra_ID GROUP BY T2.Orchestra_ID HAVING COUNT(*)  >  1
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[115/200] Database: orchestra
+Question: What are years of founding for orchestras that have had more than a single performance?
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT EXTRACT(YEAR FROM p.Date) AS YEAR_OF_FOUNDING FROM orchestra o JOIN performance p ON o.Orchestra_ID = p.Orchestra_ID GROUP BY o.Orchestra_ID HAVING COUNT(p.Performance_ID) > 1;
+Gold SQL:      SELECT Year_of_Founded FROM orchestra AS T1 JOIN performance AS T2 ON T1.Orchestra_ID  =  T2.Orchestra_ID GROUP BY T2.Orchestra_ID HAVING COUNT(*)  >  1
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[116/200] Database: network_1
+Question: How many high schoolers are there?
+Predicted SQL: SELECT COUNT(DISTINCT h.ID) FROM highschooler h;
+Gold SQL:      SELECT count(*) FROM Highschooler
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[117/200] Database: network_1
+Question: Count the number of high schoolers.
+Predicted SQL: SELECT COUNT(DISTINCT h.ID) AS number_of_highschoolers FROM highschooler h;
+Gold SQL:      SELECT count(*) FROM Highschooler
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[118/200] Database: network_1
+Question: Show the names and grades of each high schooler.
+Predicted SQL: SELECT h.name, h.grade FROM Highschooler h ORDER BY h.name NULLS LAST;
+Gold SQL:      SELECT name ,  grade FROM Highschooler
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[119/200] Database: network_1
+Question: What are the names and grades for each high schooler?
+Predicted SQL: SELECT h.name, h.grade FROM Highschooler h ORDER BY h.name NULLS LAST;
+Gold SQL:      SELECT name ,  grade FROM Highschooler
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[120/200] Database: network_1
+Question: Show all the grades of the high schoolers.
+Predicted SQL: SELECT h.grade FROM Highschooler h;
+Gold SQL:      SELECT grade FROM Highschooler
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[121/200] Database: network_1
+Question: What is the grade of each high schooler?
+Predicted SQL: SELECT h.name, h.grade FROM Highschooler h;
+Gold SQL:      SELECT grade FROM Highschooler
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Jordan', 9), ('Gabriel', 9), ('Tiffany', 9)]
+DEBUG GOLD RESULT: [(9,), (9,), (9,)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[122/200] Database: network_1
+Question: What grade is Kyle in?
+Predicted SQL: SELECT h.grade FROM Highschooler h WHERE h.name = 'Kyle';
+Gold SQL:      SELECT grade FROM Highschooler WHERE name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[123/200] Database: network_1
+Question: Return the grade for the high schooler named Kyle.
+Predicted SQL: SELECT h.grade FROM Highschooler h WHERE h.name = 'Kyle';
+Gold SQL:      SELECT grade FROM Highschooler WHERE name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[124/200] Database: network_1
+Question: Show the names of all high schoolers in grade 10.
+Predicted SQL: SELECT h.name FROM Highschooler h WHERE h.grade = 10;
+Gold SQL:      SELECT name FROM Highschooler WHERE grade  =  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[125/200] Database: network_1
+Question: What are the names of all high schoolers in grade 10?
+Predicted SQL: SELECT h.name FROM Highschooler h WHERE h.grade = 10;
+Gold SQL:      SELECT name FROM Highschooler WHERE grade  =  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[126/200] Database: network_1
+Question: Show the ID of the high schooler named Kyle.
+Predicted SQL: SELECT h.ID FROM Highschooler h WHERE h.name = 'Kyle';
+Gold SQL:      SELECT ID FROM Highschooler WHERE name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[127/200] Database: network_1
+Question: What is Kyle's id?
+Predicted SQL: SELECT h.ID FROM Highschooler h WHERE h.name = 'Kyle';
+Gold SQL:      SELECT ID FROM Highschooler WHERE name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[128/200] Database: network_1
+Question: How many high schoolers are there in grade 9 or 10?
+Predicted SQL: SELECT COUNT(DISTINCT h.ID) FROM highschooler h WHERE h.grade IN (9, 10);
+Gold SQL:      SELECT count(*) FROM Highschooler WHERE grade  =  9 OR grade  =  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[129/200] Database: network_1
+Question: Count the number of high schoolers in grades 9 or 10.
+Predicted SQL: SELECT COUNT(DISTINCT h.ID) FROM Highschooler h WHERE h.grade IN (9, 10);
+Gold SQL:      SELECT count(*) FROM Highschooler WHERE grade  =  9 OR grade  =  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[130/200] Database: network_1
+Question: Show the number of high schoolers for each grade.
+Predicted SQL: SELECT h.grade, COUNT(DISTINCT h.ID) AS number_of_high_schoolers FROM Highschooler h GROUP BY h.grade ORDER BY h.grade NULLS LAST;
+Gold SQL:      SELECT grade ,  count(*) FROM Highschooler GROUP BY grade
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[131/200] Database: network_1
+Question: How many high schoolers are in each grade?
+Predicted SQL: SELECT h.grade, COUNT(DISTINCT h.ID) AS number_of_high_schoolers FROM Highschooler h GROUP BY h.grade ORDER BY h.grade NULLS LAST;
+Gold SQL:      SELECT grade ,  count(*) FROM Highschooler GROUP BY grade
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[132/200] Database: network_1
+Question: Which grade has the most high schoolers?
+Predicted SQL: SELECT h.grade FROM Highschooler AS h GROUP BY h.grade ORDER BY COUNT(h.ID) DESC LIMIT 1;
+Gold SQL:      SELECT grade FROM Highschooler GROUP BY grade ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[133/200] Database: network_1
+Question: Return the grade that has the greatest number of high schoolers.
+Predicted SQL: SELECT h.grade, COUNT(h.ID) AS COUNT FROM Highschooler h GROUP BY h.grade ORDER BY COUNT DESC LIMIT 1;
+Gold SQL:      SELECT grade FROM Highschooler GROUP BY grade ORDER BY count(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [(12, 4)]
+DEBUG GOLD RESULT: [(12,)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[134/200] Database: network_1
+Question: Show me all grades that have at least 4 students.
+Predicted SQL: SELECT h.grade FROM Highschooler h GROUP BY h.grade HAVING COUNT(h.ID) >= 4;
+Gold SQL:      SELECT grade FROM Highschooler GROUP BY grade HAVING count(*)  >=  4
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[135/200] Database: network_1
+Question: Which grades have 4 or more high schoolers?
+Predicted SQL: SELECT h.grade FROM Highschooler h GROUP BY h.grade HAVING COUNT(h.ID) >= 4;
+Gold SQL:      SELECT grade FROM Highschooler GROUP BY grade HAVING count(*)  >=  4
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[136/200] Database: network_1
+Question: Show the student IDs and numbers of friends corresponding to each.
+WARNING:sql_p_work.orchestrator:schema error: no such table: Student
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT s.ID AS student_id, COUNT(f.friend_id) AS number_of_friends FROM Highschooler s JOIN Friend f ON s.ID = f.student_id GROUP BY s.ID ORDER BY number_of_friends DESC NULLS LAST;
+Gold SQL:      SELECT student_id ,  count(*) FROM Friend GROUP BY student_id
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[137/200] Database: network_1
+Question: How many friends does each student have?
+Predicted SQL: SELECT f.student_id, COUNT(f.friend_id) AS number_of_friends FROM Friend f GROUP BY f.student_id ORDER BY number_of_friends DESC NULLS LAST;
+Gold SQL:      SELECT student_id ,  count(*) FROM Friend GROUP BY student_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[138/200] Database: network_1
+Question: Show the names of high school students and their corresponding number of friends.
+Predicted SQL: SELECT h.name, COUNT(f.friend_id) AS number_of_friends FROM Highschooler h JOIN Friend f ON h.ID = f.student_id GROUP BY h.name ORDER BY number_of_friends DESC NULLS LAST;
+Gold SQL:      SELECT T2.name ,  count(*) FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[139/200] Database: network_1
+Question: What are the names of the high schoolers and how many friends does each have?
+Predicted SQL: SELECT h.name, COUNT(f.friend_id) AS friend_count FROM Highschooler h JOIN Friend f ON h.ID = f.friend_id GROUP BY h.name ORDER BY friend_count DESC NULLS LAST;
+Gold SQL:      SELECT T2.name ,  count(*) FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[140/200] Database: network_1
+Question: What is the name of the high schooler who has the greatest number of friends?
+Predicted SQL: SELECT h.name, COUNT(f.friend_id) AS friend_count FROM Highschooler h JOIN Friend f ON h.ID = f.friend_id GROUP BY h.name ORDER BY friend_count DESC LIMIT 1;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id ORDER BY count(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Kyle', 2)]
+DEBUG GOLD RESULT: [('Andrew',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[141/200] Database: network_1
+Question: Return the name of the high school student with the most friends.
+Predicted SQL: SELECT h.name FROM Friend AS f JOIN Highschooler AS h ON f.student_id = h.ID GROUP BY h.name ORDER BY COUNT(f.friend_id) DESC LIMIT 1;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id ORDER BY count(*) DESC LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[142/200] Database: network_1
+Question: Show the names of high schoolers who have at least 3 friends.
+Predicted SQL: SELECT h.name FROM Highschooler h JOIN (SELECT f.friend_id FROM Friend f GROUP BY f.friend_id HAVING COUNT(f.friend_id) >= 3) AS mf ON h.ID = mf.friend_id;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id HAVING count(*)  >=  3
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[143/200] Database: network_1
+Question: What are the names of high schoolers who have 3 or more friends?
+Predicted SQL: SELECT h.name FROM Highschooler h JOIN (SELECT f.friend_id FROM Friend f GROUP BY f.friend_id HAVING COUNT(f.friend_id) >= 3) AS mf ON h.ID = mf.friend_id;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id HAVING count(*)  >=  3
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[144/200] Database: network_1
+Question: Show the names of all of the high schooler Kyle's friends.
+Predicted SQL: SELECT h.name FROM Highschooler h JOIN Friend f ON h.ID = f.friend_id WHERE h.name LIKE '%Kyle%';
+Gold SQL:      SELECT T3.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id JOIN Highschooler AS T3 ON T1.friend_id  =  T3.id WHERE T2.name  =  "Kyle"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[145/200] Database: network_1
+Question: Return the names of friends of the high school student Kyle.
+Predicted SQL: SELECT DISTINCT f.friend_id AS name FROM Friend AS f JOIN Highschooler AS h ON (f.student_id = h.ID AND h.name = 'Kyle') ORDER BY f.friend_id NULLS LAST;
+Gold SQL:      SELECT T3.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id JOIN Highschooler AS T3 ON T1.friend_id  =  T3.id WHERE T2.name  =  "Kyle"
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[146/200] Database: network_1
+Question: How many friends does the high school student Kyle have?
+Predicted SQL: SELECT COUNT(DISTINCT f.friend_id) AS number_of_friends FROM Friend f JOIN Highschooler h ON (f.student_id = h.ID AND h.name = 'Kyle');
+Gold SQL:      SELECT count(*) FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id WHERE T2.name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[147/200] Database: network_1
+Question: Count the number of friends Kyle has.
+Predicted SQL: SELECT COUNT(f.friend_id) AS number_of_friends FROM Friend f JOIN Highschooler h ON (f.student_id = h.ID AND h.name = 'Kyle');
+Gold SQL:      SELECT count(*) FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id WHERE T2.name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[148/200] Database: network_1
+Question: Show ids of all students who do not have any friends.
+WARNING:sql_p_work.orchestrator:schema error: no such table: Student
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.ID FROM Highschooler s LEFT JOIN Friend AS f ON s.ID = f.student_id WHERE f.student_id IS NULL;
+Gold SQL:      SELECT id FROM Highschooler EXCEPT SELECT student_id FROM Friend
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=3
+------------------------------------------------------------------------
+[149/200] Database: network_1
+Question: What are the ids of high school students who do not have friends?
+Predicted SQL: SELECT h.ID FROM Highschooler h WHERE h.ID NOT IN (SELECT f.student_id FROM Friend f) ORDER BY h.ID NULLS LAST;
+Gold SQL:      SELECT id FROM Highschooler EXCEPT SELECT student_id FROM Friend
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[150/200] Database: network_1
+Question: Show names of all high school students who do not have any friends.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT h.name FROM Highschooler h LEFT JOIN Friend AS f ON (h.ID = f.student_id OR h.ID = f.friend_id) WHERE f.student_id IS NULL AND f.friend_id IS NULL;
+Gold SQL:      SELECT name FROM Highschooler EXCEPT SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[151/200] Database: network_1
+Question: What are the names of students who have no friends?
+Predicted SQL: SELECT h.name FROM Highschooler h WHERE h.ID NOT IN (SELECT f.student_id FROM Friend f) ORDER BY h.name NULLS LAST;
+Gold SQL:      SELECT name FROM Highschooler EXCEPT SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[152/200] Database: network_1
+Question: Show the ids of high schoolers who have friends and are also liked by someone else.
+Predicted SQL: SELECT DISTINCT h.ID FROM Highschooler h JOIN Friend f ON h.ID = f.student_id JOIN Likes l ON h.ID = l.student_id;
+Gold SQL:      SELECT student_id FROM Friend INTERSECT SELECT liked_id FROM Likes
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[153/200] Database: network_1
+Question: What are the ids of students who both have friends and are liked?
+WARNING:sql_p_work.orchestrator:schema error: no such table: Student
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT s.ID AS student_id FROM Highschooler s JOIN Friend f ON s.ID = f.student_id JOIN Likes l ON s.ID = l.student_id;
+Gold SQL:      SELECT student_id FROM Friend INTERSECT SELECT liked_id FROM Likes
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[154/200] Database: network_1
+Question: Show name of all students who have some friends and also are liked by someone else.
+Predicted SQL: SELECT DISTINCT h.name FROM Highschooler h JOIN Friend f ON h.ID = f.student_id JOIN Likes l ON h.ID = l.liked_id;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id INTERSECT SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.liked_id  =  T2.id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[155/200] Database: network_1
+Question: What are the names of high schoolers who both have friends and are liked?
+Predicted SQL: SELECT DISTINCT h.name FROM Highschooler h JOIN Friend f ON h.ID = f.student_id JOIN Likes l ON h.ID = l.student_id;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id INTERSECT SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.liked_id  =  T2.id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[156/200] Database: network_1
+Question: Count the number of likes for each student id.
+Predicted SQL: SELECT l.student_id, COUNT(l.liked_id) AS number_of_likes FROM Likes l GROUP BY l.student_id ORDER BY number_of_likes DESC NULLS LAST;
+Gold SQL:      SELECT student_id ,  count(*) FROM Likes GROUP BY student_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[157/200] Database: network_1
+Question: How many likes correspond to each student id?
+Predicted SQL: SELECT l.student_id, COUNT(l.liked_id) AS number_of_likes FROM Likes l GROUP BY l.student_id ORDER BY number_of_likes DESC NULLS LAST;
+Gold SQL:      SELECT student_id ,  count(*) FROM Likes GROUP BY student_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[158/200] Database: network_1
+Question: Show the names of high schoolers who have likes, and numbers of likes for each.
+Predicted SQL: SELECT h.name, COUNT(l.liked_id) AS like_count FROM Highschooler h JOIN Likes l ON h.ID = l.student_id GROUP BY h.name ORDER BY like_count DESC NULLS LAST;
+Gold SQL:      SELECT T2.name ,  count(*) FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[159/200] Database: network_1
+Question: What are the names of high schoolers who have likes, and how many likes does each have?
+Predicted SQL: SELECT h.name, COUNT(l.liked_id) AS like_count FROM Highschooler h JOIN Likes l ON h.ID = l.student_id GROUP BY h.name ORDER BY like_count DESC NULLS LAST;
+Gold SQL:      SELECT T2.name ,  count(*) FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[160/200] Database: network_1
+Question: What is the name of the high schooler who has the greatest number of likes?
+Predicted SQL: SELECT h.name, COUNT(l.liked_id) AS like_count FROM Highschooler h JOIN Likes l ON h.ID = l.student_id GROUP BY h.name ORDER BY like_count DESC LIMIT 1;
+Gold SQL:      SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id ORDER BY count(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Gabriel', 2)]
+DEBUG GOLD RESULT: [('John',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[161/200] Database: network_1
+Question: Give the name of the student with the most likes.
+Predicted SQL: SELECT h.name FROM Highschooler AS h JOIN Likes AS l ON h.ID = l.student_id GROUP BY h.name ORDER BY COUNT(l.liked_id) DESC LIMIT 1;
+Gold SQL:      SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id ORDER BY count(*) DESC LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[162/200] Database: network_1
+Question: Show the names of students who have at least 2 likes.
+Predicted SQL: SELECT DISTINCT h.name FROM Highschooler AS h JOIN (SELECT l.student_id FROM Likes AS l GROUP BY l.student_id HAVING COUNT(l.liked_id) >= 2) AS ml ON h.ID = ml.student_id;
+Gold SQL:      SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id HAVING count(*)  >=  2
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[163/200] Database: network_1
+Question: What are the names of students who have 2 or more likes?
+Predicted SQL: SELECT DISTINCT h.name FROM Highschooler AS h JOIN (SELECT l.student_id FROM Likes AS l GROUP BY l.student_id HAVING COUNT(l.liked_id) >= 2) AS ml ON h.ID = ml.student_id;
+Gold SQL:      SELECT T2.name FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id GROUP BY T1.student_id HAVING count(*)  >=  2
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[164/200] Database: network_1
+Question: Show the names of students who have a grade higher than 5 and have at least 2 friends.
+Predicted SQL: SELECT h.name FROM Highschooler h JOIN Friend f ON h.ID = f.student_id GROUP BY h.name HAVING COUNT(f.friend_id) >= 2 AND MAX(h.grade) > 5;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id WHERE T2.grade  >  5 GROUP BY T1.student_id HAVING count(*)  >=  2
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[165/200] Database: network_1
+Question: What are the names of high schoolers who have a grade of over 5 and have 2 or more friends?
+Predicted SQL: SELECT h.name FROM Highschooler h JOIN Friend f ON h.ID = f.student_id GROUP BY h.name HAVING COUNT(f.friend_id) >= 2 AND h.grade > 5;
+Gold SQL:      SELECT T2.name FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id WHERE T2.grade  >  5 GROUP BY T1.student_id HAVING count(*)  >=  2
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[166/200] Database: network_1
+Question: How many likes does Kyle have?
+Predicted SQL: SELECT COUNT(l.liked_id) AS number_of_likes FROM Likes l JOIN Highschooler h ON l.student_id = h.ID WHERE h.name = 'Kyle';
+Gold SQL:      SELECT count(*) FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id WHERE T2.name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[167/200] Database: network_1
+Question: Return the number of likes that the high schooler named Kyle has.
+Predicted SQL: SELECT COUNT(l.liked_id) AS number_of_likes FROM Likes l JOIN Highschooler h ON l.student_id = h.ID WHERE h.name = 'Kyle';
+Gold SQL:      SELECT count(*) FROM Likes AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id WHERE T2.name  =  "Kyle"
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[168/200] Database: network_1
+Question: Find the average grade of all students who have some friends.
+Predicted SQL: SELECT AVG(h.grade) AS average_grade FROM Highschooler h JOIN Friend f ON h.ID = f.student_id;
+Gold SQL:      SELECT avg(grade) FROM Highschooler WHERE id IN (SELECT T1.student_id FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[169/200] Database: network_1
+Question: What is the average grade of students who have friends?
+Predicted SQL: SELECT AVG(h.grade) FROM Highschooler h JOIN Friend f ON h.ID = f.student_id;
+Gold SQL:      SELECT avg(grade) FROM Highschooler WHERE id IN (SELECT T1.student_id FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[170/200] Database: network_1
+Question: Find the minimum grade of students who have no friends.
+Predicted SQL: SELECT MIN(h.grade) AS minimum_grade FROM Highschooler h LEFT JOIN Friend f ON (h.ID = f.student_id OR h.ID = f.friend_id) WHERE f.student_id IS NULL AND f.friend_id IS NULL;
+Gold SQL:      SELECT min(grade) FROM Highschooler WHERE id NOT IN (SELECT T1.student_id FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[171/200] Database: network_1
+Question: What is the lowest grade of students who do not have any friends?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT MIN(h.grade) AS lowest_grade FROM Highschooler h LEFT JOIN Friend f ON (h.ID = f.student_id OR h.ID = f.friend_id) WHERE f.student_id IS NULL AND f.friend_id IS NULL;
+Gold SQL:      SELECT min(grade) FROM Highschooler WHERE id NOT IN (SELECT T1.student_id FROM Friend AS T1 JOIN Highschooler AS T2 ON T1.student_id  =  T2.id)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[172/200] Database: dog_kennels
+Question: Which states have both owners and professionals living there?
+Predicted SQL: SELECT DISTINCT o.state FROM Owners o JOIN Professionals p ON o.state = p.state;
+Gold SQL:      SELECT state FROM Owners INTERSECT SELECT state FROM Professionals
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[173/200] Database: dog_kennels
+Question: Find the states where both owners and professionals live.
+WARNING:sql_p_work.orchestrator:schema error: no such table: States
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such table: States
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such table: States
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such table: States
+Predicted SQL: SELECT DISTINCT s.state FROM Owners o JOIN Professionals p ON o.state = p.state JOIN States s ON o.state = s.state;
+Gold SQL:      SELECT state FROM Owners INTERSECT SELECT state FROM Professionals
+--> Result: FAILED (Prediction execution error: no such table: States)
+------------------------------------------------------------------------
+[174/200] Database: dog_kennels
+Question: What is the average age of the dogs who have gone through any treatments?
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT AVG(EXTRACT(YEAR FROM AGE(CURRENT_DATE, d.date_of_birth))) AS average_age FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id;
+Gold SQL:      SELECT avg(age) FROM Dogs WHERE dog_id IN ( SELECT dog_id FROM Treatments )
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[175/200] Database: dog_kennels
+Question: Find the average age of the dogs who went through treatments.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:syntax error: near "FROM": syntax error
+Predicted SQL: SELECT AVG(EXTRACT(YEAR FROM AGE(CURRENT_DATE, d.date_of_birth))) AS average_age FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id;
+Gold SQL:      SELECT avg(age) FROM Dogs WHERE dog_id IN ( SELECT dog_id FROM Treatments )
+--> Result: FAILED (Prediction execution error: near "FROM": syntax error)
+------------------------------------------------------------------------
+[176/200] Database: dog_kennels
+Question: Which professionals live in the state of Indiana or have done treatment on more than 2 treatments? List his or her id, last name and cell phone.
+Predicted SQL: SELECT p.professional_id, p.last_name, p.cell_number FROM Professionals p JOIN Treatments t ON p.professional_id = t.professional_id WHERE p.state = 'Indiana' GROUP BY p.professional_id, p.last_name, p.cell_number HAVING COUNT(t.treatment_id) > 2;
+Gold SQL:      SELECT professional_id ,  last_name ,  cell_number FROM Professionals WHERE state  =  'Indiana' UNION SELECT T1.professional_id ,  T1.last_name ,  T1.cell_number FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >  2
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[177/200] Database: dog_kennels
+Question: Find the id, last name and cell phone of the professionals who live in the state of Indiana or have performed more than two treatments.
+Predicted SQL: SELECT p.professional_id, p.last_name, p.cell_number FROM Professionals p JOIN (SELECT t.professional_id FROM Treatments t GROUP BY t.professional_id HAVING COUNT(t.treatment_id) > 2) AS mt ON p.professional_id = mt.professional_id WHERE p.state = 'Indiana' ORDER BY p.professional_id NULLS LAST;
+Gold SQL:      SELECT professional_id ,  last_name ,  cell_number FROM Professionals WHERE state  =  'Indiana' UNION SELECT T1.professional_id ,  T1.last_name ,  T1.cell_number FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >  2
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[178/200] Database: dog_kennels
+Question: Which dogs have not cost their owner more than 1000 for treatment ? List the dog names .
+Predicted SQL: SELECT d.name FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id JOIN Owners o ON d.owner_id = o.owner_id WHERE t.cost_of_treatment > 1000;
+Gold SQL:      select name from dogs where dog_id not in ( select dog_id from treatments group by dog_id having sum(cost_of_treatment)  >  1000 )
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[179/200] Database: dog_kennels
+Question: What are the names of the dogs for which the owner has not spend more than 1000 for treatment ?
+Predicted SQL: SELECT d.name FROM Dogs d JOIN Owners o ON d.owner_id = o.owner_id WHERE d.owner_id IN (SELECT t.dog_id FROM Treatments t GROUP BY t.dog_id HAVING SUM(t.cost_of_treatment) <= 1000) ORDER BY d.name NULLS LAST;
+Gold SQL:      select name from dogs where dog_id not in ( select dog_id from treatments group by dog_id having sum(cost_of_treatment)  >  1000 )
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[180/200] Database: dog_kennels
+Question: Which first names are used for professionals or owners but are not used as dog names?
+Predicted SQL: SELECT DISTINCT p.first_name FROM Professionals p JOIN Owners o ON p.first_name = o.first_name WHERE p.first_name NOT IN (SELECT d.name FROM Dogs d) UNION SELECT DISTINCT o.first_name FROM Owners o JOIN Dogs d ON o.first_name = d.name WHERE o.first_name NOT IN (SELECT p.first_name FROM Professionals p) ORDER BY p.first_name NULLS LAST;
+Gold SQL:      SELECT first_name FROM Professionals UNION SELECT first_name FROM Owners EXCEPT SELECT name FROM Dogs
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[181/200] Database: dog_kennels
+Question: Find the first names that are used for professionals or owners but are not used as dog names.
+Predicted SQL: SELECT DISTINCT p.first_name FROM Professionals p JOIN Owners o ON p.first_name = o.first_name WHERE p.first_name NOT IN (SELECT d.name FROM Dogs d);
+Gold SQL:      SELECT first_name FROM Professionals UNION SELECT first_name FROM Owners EXCEPT SELECT name FROM Dogs
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[182/200] Database: dog_kennels
+Question: Which professional did not operate any treatment on dogs? List the professional's id, role and email.
+Predicted SQL: SELECT p.professional_id, p.role_code, p.email_address FROM Professionals p WHERE p.professional_id NOT IN (SELECT t.professional_id FROM Treatments t) ORDER BY p.professional_id NULLS LAST;
+Gold SQL:      SELECT professional_id ,  role_code ,  email_address FROM Professionals EXCEPT SELECT T1.professional_id ,  T1.role_code ,  T1.email_address FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[183/200] Database: dog_kennels
+Question: Give me the id, role and email of the professionals who did not perform any treatment on dogs.
+Predicted SQL: SELECT p.professional_id, p.role_code, p.email_address FROM Professionals p WHERE p.professional_id NOT IN (SELECT t.professional_id FROM Treatments t) ORDER BY p.professional_id NULLS LAST;
+Gold SQL:      SELECT professional_id ,  role_code ,  email_address FROM Professionals EXCEPT SELECT T1.professional_id ,  T1.role_code ,  T1.email_address FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[184/200] Database: dog_kennels
+Question: Which owner owns the most dogs? List the owner id, first name and last name.
+Predicted SQL: SELECT o.owner_id, o.first_name, o.last_name FROM Owners o JOIN (SELECT d.owner_id, COUNT(d.dog_id) AS dog_count FROM Dogs d GROUP BY d.owner_id) AS dc ON o.owner_id = dc.owner_id ORDER BY dc.dog_count DESC LIMIT 1;
+Gold SQL:      SELECT T1.owner_id ,  T2.first_name ,  T2.last_name FROM Dogs AS T1 JOIN Owners AS T2 ON T1.owner_id  =  T2.owner_id GROUP BY T1.owner_id ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[185/200] Database: dog_kennels
+Question: Return the owner id, first name and last name of the owner who has the most dogs.
+Predicted SQL: SELECT o.owner_id, o.first_name, o.last_name FROM Owners o JOIN (SELECT d.owner_id, COUNT(d.dog_id) AS dog_count FROM Dogs d GROUP BY d.owner_id) AS dc ON o.owner_id = dc.owner_id ORDER BY dc.dog_count DESC LIMIT 1;
+Gold SQL:      SELECT T1.owner_id ,  T2.first_name ,  T2.last_name FROM Dogs AS T1 JOIN Owners AS T2 ON T1.owner_id  =  T2.owner_id GROUP BY T1.owner_id ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[186/200] Database: dog_kennels
+Question: Which professionals have done at least two treatments? List the professional's id, role, and first name.
+Predicted SQL: SELECT p.professional_id, p.role_code, p.first_name FROM Professionals p JOIN (SELECT t.professional_id FROM Treatments t GROUP BY t.professional_id HAVING COUNT(t.treatment_id) >= 2) AS subquery ON p.professional_id = subquery.professional_id;
+Gold SQL:      SELECT T1.professional_id ,  T1.role_code ,  T1.first_name FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >=  2
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[187/200] Database: dog_kennels
+Question: What are the id, role, and first name of the professionals who have performed two or more treatments?
+Predicted SQL: SELECT p.professional_id, p.role_code, p.first_name FROM Professionals p JOIN (SELECT t.professional_id FROM Treatments t GROUP BY t.professional_id HAVING COUNT(t.treatment_id) >= 2) AS subquery ON p.professional_id = subquery.professional_id;
+Gold SQL:      SELECT T1.professional_id ,  T1.role_code ,  T1.first_name FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >=  2
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[188/200] Database: dog_kennels
+Question: What is the name of the breed with the most dogs?
+Predicted SQL: SELECT b.breed_name FROM Breeds b JOIN (SELECT d.breed_code, COUNT(d.dog_id) AS dog_count FROM Dogs d GROUP BY d.breed_code) AS subquery ON b.breed_code = subquery.breed_code ORDER BY subquery.dog_count DESC LIMIT 1;
+Gold SQL:      SELECT T1.breed_name FROM Breeds AS T1 JOIN Dogs AS T2 ON T1.breed_code  =  T2.breed_code GROUP BY T1.breed_name ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[189/200] Database: dog_kennels
+Question: Which breed do the most dogs have? Give me the breed name.
+Predicted SQL: SELECT b.breed_name FROM Breeds b JOIN (SELECT d.breed_code, COUNT(d.dog_id) AS dog_count FROM Dogs d GROUP BY d.breed_code) AS subquery ON b.breed_code = subquery.breed_code ORDER BY subquery.dog_count DESC LIMIT 1;
+Gold SQL:      SELECT T1.breed_name FROM Breeds AS T1 JOIN Dogs AS T2 ON T1.breed_code  =  T2.breed_code GROUP BY T1.breed_name ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[190/200] Database: dog_kennels
+Question: Which owner has paid for the most treatments on his or her dogs? List the owner id and last name.
+Predicted SQL: SELECT o.owner_id, o.last_name, COUNT(t.treatment_id) AS total_treatments FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id JOIN Treatments t ON d.dog_id = t.dog_id GROUP BY o.owner_id, o.last_name ORDER BY total_treatments DESC LIMIT 1;
+Gold SQL:      SELECT T1.owner_id ,  T1.last_name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id JOIN Treatments AS T3 ON T2.dog_id  =  T3.dog_id GROUP BY T1.owner_id ORDER BY count(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [(14, 'Funk', 4)]
+DEBUG GOLD RESULT: [(14, 'Funk')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[191/200] Database: dog_kennels
+Question: Tell me the owner id and last name of the owner who spent the most on treatments of his or her dogs.
+Predicted SQL: SELECT o.owner_id, o.last_name, SUM(t.cost_of_treatment) AS total_treatment_cost FROM Owners o JOIN Dogs d ON o.owner_id = d.owner_id JOIN Treatments t ON d.dog_id = t.dog_id GROUP BY o.owner_id, o.last_name ORDER BY total_treatment_cost DESC LIMIT 1;
+Gold SQL:      SELECT T1.owner_id ,  T1.last_name FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id JOIN Treatments AS T3 ON T2.dog_id  =  T3.dog_id GROUP BY T1.owner_id ORDER BY count(*) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [(3, 'Stoltenberg', 1601)]
+DEBUG GOLD RESULT: [(14, 'Funk')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[192/200] Database: dog_kennels
+Question: What is the description of the treatment type that costs the least money in total?
+Predicted SQL: SELECT tt.treatment_type_description, SUM(t.cost_of_treatment) AS total_cost FROM Treatments t JOIN Treatment_Types tt ON t.treatment_type_code = tt.treatment_type_code GROUP BY tt.treatment_type_description ORDER BY total_cost ASC LIMIT 1;
+Gold SQL:      SELECT T1.treatment_type_description FROM Treatment_types AS T1 JOIN Treatments AS T2 ON T1.treatment_type_code  =  T2.treatment_type_code GROUP BY T1.treatment_type_code ORDER BY sum(cost_of_treatment) ASC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Take for a Walk', 2392)]
+DEBUG GOLD RESULT: [('Take for a Walk',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[193/200] Database: dog_kennels
+Question: Give me the description of the treatment type whose total cost is the lowest.
+Predicted SQL: SELECT tt.treatment_type_description, SUM(t.cost_of_treatment) AS total_cost FROM Treatments t JOIN Treatment_Types tt ON t.treatment_type_code = tt.treatment_type_code GROUP BY tt.treatment_type_description ORDER BY total_cost ASC LIMIT 1;
+Gold SQL:      SELECT T1.treatment_type_description FROM Treatment_types AS T1 JOIN Treatments AS T2 ON T1.treatment_type_code  =  T2.treatment_type_code GROUP BY T1.treatment_type_code ORDER BY sum(cost_of_treatment) ASC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Take for a Walk', 2392)]
+DEBUG GOLD RESULT: [('Take for a Walk',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[194/200] Database: dog_kennels
+Question: Which owner has paid the largest amount of money in total for their dogs? Show the owner id and zip code.
+Predicted SQL: SELECT o.owner_id, o.zip_code, SUM(c.charge_amount) AS total_spent FROM Charges c JOIN Dogs d ON c.charge_id = d.dog_id JOIN Owners o ON d.owner_id = o.owner_id GROUP BY o.owner_id, o.zip_code ORDER BY total_spent DESC LIMIT 1;
+Gold SQL:      SELECT T1.owner_id ,  T1.zip_code FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id JOIN Treatments AS T3 ON T2.dog_id  =  T3.dog_id GROUP BY T1.owner_id ORDER BY sum(T3.cost_of_treatment) DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [(1, '93165', 640)]
+DEBUG GOLD RESULT: [(3, '02647')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[195/200] Database: dog_kennels
+Question: Find the owner id and zip code of the owner who spent the most money in total for his or her dogs.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.dog_id
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.dog_id
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.dog_id
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.dog_id
+Predicted SQL: SELECT o.owner_id, p.zip_code, SUM(c.charge_amount) AS total_spent FROM Charges c JOIN Dogs d ON c.dog_id = d.dog_id JOIN Owners o ON d.owner_id = o.owner_id JOIN Professionals p ON o.owner_id = p.professional_id GROUP BY o.owner_id, p.zip_code ORDER BY total_spent DESC LIMIT 1;
+Gold SQL:      SELECT T1.owner_id ,  T1.zip_code FROM Owners AS T1 JOIN Dogs AS T2 ON T1.owner_id  =  T2.owner_id JOIN Treatments AS T3 ON T2.dog_id  =  T3.dog_id GROUP BY T1.owner_id ORDER BY sum(T3.cost_of_treatment) DESC LIMIT 1
+--> Result: FAILED (Prediction execution error: no such column: c.dog_id)
+------------------------------------------------------------------------
+[196/200] Database: dog_kennels
+Question: Which professionals have done at least two types of treatments? List the professional id and cell phone.
+Predicted SQL: SELECT p.professional_id, p.cell_number FROM Professionals p JOIN Treatments t ON p.professional_id = t.professional_id GROUP BY p.professional_id, p.cell_number HAVING COUNT(DISTINCT t.treatment_type_code) >= 2;
+Gold SQL:      SELECT T1.professional_id ,  T1.cell_number FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >=  2
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[197/200] Database: dog_kennels
+Question: Find the id and cell phone of the professionals who operate two or more types of treatments.
+Predicted SQL: SELECT p.professional_id, p.cell_number FROM Professionals p JOIN Treatments t ON p.professional_id = t.professional_id GROUP BY p.professional_id, p.cell_number HAVING COUNT(DISTINCT t.treatment_type_code) >= 2;
+Gold SQL:      SELECT T1.professional_id ,  T1.cell_number FROM Professionals AS T1 JOIN Treatments AS T2 ON T1.professional_id  =  T2.professional_id GROUP BY T1.professional_id HAVING count(*)  >=  2
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[198/200] Database: dog_kennels
+Question: What are the first name and last name of the professionals who have done treatment with cost below average?
+Predicted SQL: SELECT p.first_name, p.last_name FROM Professionals p JOIN Treatments t ON p.professional_id = t.professional_id WHERE t.cost_of_treatment < (SELECT AVG(cost_of_treatment) FROM Treatments);
+Gold SQL:      SELECT DISTINCT T1.first_name ,  T1.last_name FROM Professionals AS T1 JOIN Treatments AS T2 WHERE cost_of_treatment  <  ( SELECT avg(cost_of_treatment) FROM Treatments )
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[199/200] Database: dog_kennels
+Question: Which professionals have operated a treatment that costs less than the average? Give me theor first names and last names.
+Predicted SQL: SELECT p.first_name, p.last_name FROM Professionals p JOIN Treatments t ON p.professional_id = t.professional_id WHERE t.cost_of_treatment < (SELECT AVG(cost_of_treatment) FROM Treatments);
+Gold SQL:      SELECT DISTINCT T1.first_name ,  T1.last_name FROM Professionals AS T1 JOIN Treatments AS T2 WHERE cost_of_treatment  <  ( SELECT avg(cost_of_treatment) FROM Treatments )
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[200/200] Database: dog_kennels
+Question: List the date of each treatment, together with the first name of the professional who operated it.
+WARNING:sql_p_work.orchestrator:execution error: no such function: to_char
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:execution error: no such function: to_char
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:execution error: no such function: to_char
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:execution error: no such function: to_char
+Predicted SQL: SELECT d.dog_id, t.treatment_id, p.first_name, to_char(t.date_of_treatment, 'YYYY-MM-DD') AS treatment_date FROM Dogs d JOIN Treatments t ON d.dog_id = t.dog_id JOIN Professionals p ON t.professional_id = p.professional_id;
+Gold SQL:      SELECT T1.date_of_treatment ,  T2.first_name FROM Treatments AS T1 JOIN Professionals AS T2 ON T1.professional_id  =  T2.professional_id
+--> Result: FAILED (Prediction execution error: no such function: to_char)
+------------------------------------------------------------------------
+
+============================================================
+ Evaluation Benchmark Complete
+============================================================
+ Evaluated Queries:       200
+ Execution Matches:       99
+ Execution Accuracy:      49.50%
+ First-Pass Successes:    92 (46.00%)
+ Repaired Successes:      7 (3.50%)
+ Deterministic Repair Successes: 4
+ LLM Repair Successes:   4
+ Empty Predictions:       0
+ Runtime Failures:        10
+ Column Width Mismatches: 25
+ Missing DBs Skipped:     0
+------------------------------------------------------------
+ Valid Final Plans:       N/A
+ Queries with Plan Repair: 0
+ Invalid Final Plans:     N/A
+============================================================
+
