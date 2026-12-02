@@ -1,21 +1,30 @@
-# Failure-Aware Text-to-SQL with Schema Grounding, Execution Verification, and Bounded Repair
+# Failure-Aware Agentic Text-to-SQL
 
-CSE 573 (Semantic Web Mining) group project, Arizona State University, Fall 2026.
+CSE 573 (Semantic Web Mining), Arizona State University, Fall 2026 · Group 27 · Project 13
 
-This repository contains a modular Text-to-SQL pipeline built around
-[`defog/sqlcoder-7b-2`](https://huggingface.co/defog/sqlcoder-7b-2) and evaluated
-on the [Spider 1.0](https://yale-lily.github.io/spider) development set. Instead of
-trusting one generated query, the system grounds the prompt in the real SQLite
-database, executes every candidate, repairs failures with deterministic rules when
-the database or the question proves the correction, and only then falls back to a
-small, bounded number of LLM repair attempts.
+A failure-aware Text-to-SQL pipeline built around
+[`defog/sqlcoder-7b-2`](https://huggingface.co/defog/sqlcoder-7b-2): question-conditioned
+database-value grounding, SQLite and semantic verification, deterministic repair
+when the database or the question proves a fix, and a bounded LLM fallback otherwise.
+Evaluated on [Spider 1.0](https://yale-lily.github.io/spider) with no fine-tuning.
 
-The project also includes an experimental **intermediate logical planner**
-(`Qwen/Qwen2.5-1.5B-Instruct`) that produces a TRC-inspired ten-field plan, in
-either a textual ("E-TRC") or structured JSON format. Controlled ablations
-showed that the planner is sensitive to its representation, and on the full
-development set the simpler pipeline **without** a planner performed best. That
-configuration, `E_NO_PLAN`, is the final architecture and the one used by the demo.
+**Final selected architecture: `E_NO_PLAN`.**
+**Final Spider 1.0 dev result: 640 / 1,034 execution matches (61.90% local execution accuracy).**
+
+| | |
+|---|---|
+| [Final demo PDF](docs/demo/Group27-Project13-FA26-Group-DEMO-Presentation.pdf) | Slides with real terminal captures of `demo.py` |
+| [Final report](report/) | LaTeX source (Overleaf-compatible) |
+| [Results](results/) | Verified CSV summaries, figures and 13 raw logs |
+| [Reproduction](#reproducing-the-reported-results) | Setup, evaluation and verification commands |
+
+The accuracy above comes from this project's own execution-result comparator in
+`run_eval.py`. It is **not** official Spider leaderboard or test-suite accuracy.
+
+The repository also contains an experimental intermediate planner
+(`Qwen/Qwen2.5-1.5B-Instruct`, textual E-TRC or JSON plans). It was evaluated and
+was **not** selected: on the full development set the pipeline without a planner
+performed best. The planner is not part of `E_NO_PLAN`.
 
 ---
 
@@ -23,28 +32,52 @@ configuration, `E_NO_PLAN`, is the final architecture and the one used by the de
 
 1. [Key results](#key-results)
 2. [Architecture](#architecture)
-3. [Repository structure](#repository-structure)
-4. [Requirements](#requirements)
-5. [Installation (general GPU workstation)](#installation-general-gpu-workstation)
-6. [ASU Sol / HPC setup](#asu-sol--hpc-setup)
-7. [Spider setup](#spider-setup)
-8. [Hugging Face models](#hugging-face-models)
-9. [Verify the environment](#verify-the-environment)
-10. [Run the demo](#run-the-demo)
-11. [Run a small evaluation](#run-a-small-evaluation)
-12. [Experiment modes](#experiment-modes)
-13. [Full and resumable evaluation](#full-and-resumable-evaluation)
-14. [Metrics](#metrics)
-15. [Reproducing the reported results](#reproducing-the-reported-results)
-16. [Known limitations](#known-limitations)
-17. [Future work](#future-work)
-18. [Report](#report)
-19. [References](#references)
-20. [Team](#team)
+3. [Models](#models)
+4. [Repository structure](#repository-structure)
+5. [Requirements](#requirements)
+6. [Installation (general GPU workstation)](#installation-general-gpu-workstation)
+7. [ASU Sol / HPC setup](#asu-sol--hpc-setup)
+8. [Spider setup](#spider-setup)
+9. [Hugging Face models](#hugging-face-models)
+10. [Verify the environment](#verify-the-environment)
+11. [Run the demo](#run-the-demo)
+12. [Run a small evaluation](#run-a-small-evaluation)
+13. [Experiment modes](#experiment-modes)
+14. [Full and resumable evaluation](#full-and-resumable-evaluation)
+15. [Metrics](#metrics)
+16. [Reproducing the reported results](#reproducing-the-reported-results)
+17. [Final demo and report](#final-demo-and-report)
+18. [Known limitations](#known-limitations)
+19. [Future work](#future-work)
+20. [References](#references)
+21. [Team](#team)
 
 ---
 
 ## Key results
+
+**Full Spider 1.0 development set, 1,034 questions (local execution accuracy):**
+
+| System | Spider dev | Local EX | Runtime failures |
+|---|---:|---:|---:|
+| E_JSON (experimental JSON planner) | 598 / 1,034 | 57.83% | 137 |
+| **E_NO_PLAN (final)** | **640 / 1,034** | **61.90%** | **54** |
+
+E_NO_PLAN: +42 execution matches, +4.06 percentage points over E_JSON.
+78 of E_JSON's 137 runtime failures involved a JSON-prompt placeholder-prefix
+artifact, and no corrected-prompt full rerun was performed, so this README does
+not estimate a corrected JSON score.
+
+**Controlled first 100 development questions (diagnostic, not full-dev accuracy):**
+
+| A | B | C | C_JSON | D | E | E_JSON | E_NO_PLAN |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 41% | 47% | 39% | 46% | 60% | 62% | 71% | 72% |
+
+Evidence: [`results/final_full_dev.csv`](results/final_full_dev.csv),
+[`results/final_100_ablation.csv`](results/final_100_ablation.csv),
+[`results/e_no_plan_chunks.csv`](results/e_no_plan_chunks.csv) and
+[`results/raw_logs/`](results/raw_logs/). Details follow.
 
 All numbers are execution accuracy (EX) computed by `run_eval.py` (see
 [Metrics](#metrics)). Summary data live in [`results/`](results/). The raw
@@ -78,6 +111,8 @@ At most 46 of the 57 therefore had a repair step that returned different SQL
 (some of those differences are cosmetic).
 
 ### Controlled ablation on the first 100 development questions
+
+**CONTROLLED FIRST 100 SPIDER DEV QUESTIONS. Diagnostic experiment, not full-dev accuracy.**
 
 These runs isolate components under one frozen framework. They use only the
 first 100 dev questions, which come from just three of the 20 dev databases
@@ -118,6 +153,22 @@ final E_NO_PLAN result is 27 queries (+2.61 points) higher.
 ## Architecture
 
 ### Final system (`E_NO_PLAN`)
+
+```mermaid
+flowchart TD
+    Q["Natural-language question"] --> G["Complete SQLite schema + matched database values"]
+    G --> S["SQLCoder-7B-2"]
+    S --> C["Candidate SQL"]
+    C --> V{"SQLite + semantic verification: failure?"}
+    V -- "no" --> R["Final SQL / result"]
+    V -- "yes" --> D["Deterministic schema / semantic repair"]
+    D -- "fix proven" --> V
+    D -- "unresolved" --> L["Bounded LLM repair (max 3 attempts)"]
+    L -- "re-verify" --> V
+```
+
+<details>
+<summary>Detailed stage view</summary>
 
 ```
  Natural-language question + SQLite database
@@ -163,6 +214,8 @@ final E_NO_PLAN result is 27 queries (+2.61 points) higher.
             Final SQL + status
 ```
 
+</details>
+
 ### Experimental planner (modes C, C_JSON, D, E, E_JSON)
 
 Between grounding and SQL generation, `Qwen/Qwen2.5-1.5B-Instruct` produces a
@@ -177,6 +230,17 @@ rendered in the same canonical text form before SQLCoder sees them, so the two
 formats differ in what the planner must produce, not in what SQLCoder receives.
 The representation is *inspired by* tuple relational calculus. It is not formal
 textbook TRC.
+
+---
+
+## Models
+
+| Role | Model | Used in |
+|---|---|---|
+| SQL generation and LLM repair | `defog/sqlcoder-7b-2` | all modes, including the final `E_NO_PLAN` |
+| Experimental planner | `Qwen/Qwen2.5-1.5B-Instruct` | modes C, C_JSON, D, E, E_JSON only |
+
+Both models are used as released. No fine-tuning (SFT or DPO) was performed.
 
 ---
 
@@ -211,11 +275,12 @@ textbook TRC.
 | `results/raw_logs/` | Raw Sol logs of the final runs (evidence only; not needed to run the system) |
 | `report/` | LaTeX source of the final report (Overleaf-ready) |
 | `docs/` | Project proposal |
+| `docs/demo/` | Final demo deck (PDF and PPTX) and the real `demo.py` screenshots |
 | `environment.yml` | Minimal conda environment (tested versions) |
 | `requirements.txt` | Minimal pip requirements (install PyTorch first) |
 | `requirements-freeze-sol.txt` | Full package freeze from the Sol dev environment, for reference only |
-| `eval_spider.py`, `parse_log.py`, `submit_full_eval.sh`, `test_*.py`, `baseline_classical.py` | Earlier-stage scripts kept for history; not used for the final results |
-| `eval_spider_1034_v3.log`, `checkpoint_results.txt`, `normalizer_results.txt` | Historical logs (v3 run at 54.16%, 20-question plan study) |
+| `legacy/` | Earlier-stage scripts kept for history (`legacy/tests/` holds the manual smoke tests); not used for the final results. See `legacy/README.md` |
+| `results/archive/` | Historical artifacts: `eval_spider_1034_v3.log` (earlier v3 run, 54.16%), `checkpoint_results.txt` and `normalizer_results.txt` (20-question plan study) |
 
 ---
 
@@ -226,7 +291,7 @@ textbook TRC.
   float16 (development and evaluation used an A100). Planner modes also load
   Qwen2.5-1.5B (about 3 GB more in fp16). CPU-only inference is not practical.
 * **CUDA:** a driver compatible with the PyTorch wheel you install. The tested
-  environment used `torch 2.13.0`.
+  environment used `torch 2.13.0` (a CUDA 13.0 build on Sol).
 * **Disk:** roughly 14 GB for the SQLCoder-7B fp16 weights, roughly 3 GB for Qwen2.5-1.5B, and
   about 1 to 1.5 GB for the extracted Spider data.
 * **Network:** first run downloads the models from Hugging Face.
@@ -247,7 +312,7 @@ cd cse573-text2sql-self-repair
 **Option A: conda (matches the tested environment)**
 
 ```bash
-conda env create -f environment.yml     # creates env "text2sql", Python 3.10.21
+conda env create -f environment.yml     # creates env "text2sql", Python 3.10.21 (mamba works the same way)
 conda activate text2sql
 ```
 
@@ -311,11 +376,20 @@ excludes `spider/`, `*.sqlite` and `*.json`.
 1. Download Spider 1.0 from the official page: <https://yale-lily.github.io/spider>.
 2. Extract it anywhere, inside or outside the repository.
 3. Make it available as `./spider` in the repository root, either by moving it
-   there or with a symlink:
+   there or with a symlink. If Spider sits beside the repository:
+
+   ```
+   parent/
+   ├── spider/
+   └── cse573-text2sql-self-repair/
+   ```
 
    ```bash
-   ln -s /path/to/extracted/spider spider
+   cd cse573-text2sql-self-repair
+   ln -s ../spider spider
    ```
+
+   Any other location works the same way: `ln -s /path/to/extracted/spider spider`.
 
 4. Check the layout:
 
@@ -330,8 +404,12 @@ excludes `spider/`, `*.sqlite` and `*.json`.
    ```
 
    ```bash
-   ls spider/dev.json spider/tables.json spider/database/concert_singer/concert_singer.sqlite
+   test -f spider/dev.json && echo "dev.json OK"
+   test -f spider/tables.json && echo "tables.json OK"
+   test -f spider/database/concert_singer/concert_singer.sqlite && echo "Spider databases OK"
    ```
+
+Never commit Spider to Git.
 
 Paths can also be passed explicitly with `--dev-json` and `--db-dir`.
 
@@ -363,7 +441,7 @@ python --version
 python -c "import torch, transformers, accelerate, sqlglot; print(torch.__version__, transformers.__version__, accelerate.__version__, sqlglot.__version__)"
 python -c "import torch; print('CUDA:', torch.cuda.is_available())"
 python scripts/check_setup.py        # packages, CUDA, and Spider layout (no model loaded)
-python scripts/verify_results.py     # consistency of the tracked result summaries
+python scripts/verify_results.py     # 286 checks on the tracked result summaries; ends with "All result-summary checks passed."
 ```
 
 ---
@@ -412,9 +490,8 @@ are written to stderr.
 
 Equivalent Python call:
 
-```python
-from run_eval import evaluate_spider
-evaluate_spider(max_samples=20, experiment="E_NO_PLAN")
+```bash
+python3 -u -c "from run_eval import evaluate_spider; evaluate_spider(max_samples=20, experiment='E_NO_PLAN')"
 ```
 
 Note that running `python run_eval.py` directly evaluates mode `E` (textual
@@ -458,6 +535,14 @@ A full run covers 1,034 questions and takes many GPU-hours. On Sol, a single
 allocation was not always long enough. `evaluate_spider()` therefore accepts
 `start_index` and `max_samples` and prints the exact sample range, so a run can
 be split into non-overlapping chunks:
+
+The same kind of chunk through the Python API:
+
+```bash
+python3 -u -c "from run_eval import evaluate_spider; evaluate_spider(start_index=0, max_samples=200, experiment='E_NO_PLAN')"
+```
+
+The command-line wrapper, with logs (the ranges used for the final run):
 
 ```bash
 mkdir -p logs
@@ -532,6 +617,20 @@ All metrics are computed per question by `run_eval.py`:
 
 ## Reproducing the reported results
 
+**Check the archived evidence (cheap, no GPU, no models):**
+
+```bash
+python scripts/verify_results.py                     # 286 checks pass
+(cd results/raw_logs && sha256sum -c SHA256SUMS)     # all 13 raw logs match their checksums
+```
+
+The evidence lives in [`results/final_100_ablation.csv`](results/final_100_ablation.csv),
+[`results/final_full_dev.csv`](results/final_full_dev.csv),
+[`results/e_no_plan_chunks.csv`](results/e_no_plan_chunks.csv) and the 13 final raw
+logs in [`results/raw_logs/`](results/raw_logs/).
+
+**Re-run the experiments (GPU required):**
+
 Expensive. Each full mode is 1,034 questions on one A100, and the planner modes
 also run Qwen and up to two plan repairs per question.
 
@@ -602,10 +701,17 @@ kernels, library versions, and model revisions on the Hugging Face Hub.
 
 ---
 
-## Report
+## Final demo and report
 
-The final report is in [`report/`](report/) (LaTeX, Overleaf-ready). See
-[`report/README.md`](report/README.md) for compilation and upload instructions.
+* **Final demo deck:** [PDF](docs/demo/Group27-Project13-FA26-Group-DEMO-Presentation.pdf)
+  and [editable PPTX](docs/demo/Group27-Project13-FA26-Group-DEMO-Presentation.pptx).
+  The demo slides use real `demo.py` captures of the final `E_NO_PLAN` system,
+  stored in [`docs/demo/screenshots/`](docs/demo/screenshots/):
+  `demo_A_menu.png`, `demo_B_first_pass.png`, `demo_C_schema_repair.png`,
+  `demo_D_semantic_repair.png`.
+* **Final report:** [`report/`](report/) contains the Overleaf-compatible LaTeX
+  source. See [`report/README.md`](report/README.md) for compilation and upload
+  instructions.
 
 ## References
 
@@ -619,13 +725,12 @@ The final report is in [`report/`](report/) (LaTeX, Overleaf-ready). See
 
 ## Team
 
-Team members (from the project proposal in `docs/`):
+CSE 573 Group 27, Project 13.
 
-* Punarva Bettadamane Channabasappa
-* Advait Kankati
-* Venkatesh Medasani
-* Harshinee Nadiminty
-* Oluwafemi Omotowa
-
-<!-- TODO(team): add each member's actual contributions. The proposal lists
-planned responsibilities only. -->
+| Member | Contribution (as recorded in the group's earlier project presentation) |
+|---|---|
+| Oluwafemi Omotowa | Sol environment, orchestrator, verifier guardrails, experiment harness |
+| Punarva Bettadamane Channabasappa | schema linker, PRAGMA parsing, schema serialization |
+| Advait Kankati | E-TRC specification, planner / TRC generator, prompts |
+| Venkatesh Medasani | Spider data, Hugging Face integration, evaluation runner |
+| Harshinee Nadiminty | metrics, baselines and ablations, report support |
