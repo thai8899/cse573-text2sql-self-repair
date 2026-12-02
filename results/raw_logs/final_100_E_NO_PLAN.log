@@ -1,0 +1,769 @@
+Loading defog/sqlcoder-7b-2 onto GPU for evaluation...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/291 [00:00<?, ?it/s]Loading weights:   3%|▎         | 9/291 [00:00<00:04, 62.20it/s]Loading weights:   9%|▉         | 27/291 [00:00<00:03, 76.57it/s]Loading weights:  18%|█▊        | 52/291 [00:00<00:02, 87.68it/s]Loading weights:  30%|███       | 88/291 [00:00<00:01, 130.96it/s]Loading weights:  64%|██████▍   | 187/291 [00:00<00:00, 311.04it/s]Loading weights:  78%|███████▊  | 227/291 [00:01<00:00, 254.89it/s]Loading weights:  90%|█████████ | 262/291 [00:01<00:00, 261.86it/s]Loading weights: 100%|██████████| 291/291 [00:01<00:00, 232.60it/s]
+SQL model loaded successfully!
+
+========================================================================
+ Starting Spider Benchmark Evaluation (100 Samples)
+ Experiment: E_NO_PLAN — Full pipeline - plan
+ Planner: DISABLED
+ SQL Model: defog/sqlcoder-7b-2
+========================================================================
+
+[1/100] Database: concert_singer
+Question: How many singers do we have?
+Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) AS total_singers FROM singer s;
+Gold SQL:      SELECT count(*) FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[2/100] Database: concert_singer
+Question: What is the total number of singers?
+Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) AS total_singers FROM singer s;
+Gold SQL:      SELECT count(*) FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[3/100] Database: concert_singer
+Question: Show name, country, age for all singers ordered by age from the oldest to the youngest.
+Predicted SQL: SELECT s.Name, s.Country, s.Age FROM singer s ORDER BY s.Age ASC;
+Gold SQL:      SELECT name ,  country ,  age FROM singer ORDER BY age DESC
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[4/100] Database: concert_singer
+Question: What are the names, countries, and ages for every singer in descending order of age?
+Predicted SQL: SELECT s.Name, s.Country, s.Age FROM singer s ORDER BY s.Age DESC;
+Gold SQL:      SELECT name ,  country ,  age FROM singer ORDER BY age DESC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[5/100] Database: concert_singer
+Question: What is the average, minimum, and maximum age of all singers from France?
+Predicted SQL: SELECT AVG(s.Age), MIN(s.Age), MAX(s.Age) FROM singer s WHERE s.Country = 'France';
+Gold SQL:      SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[6/100] Database: concert_singer
+Question: What is the average, minimum, and maximum age for all French singers?
+Predicted SQL: SELECT AVG(s.Age), MIN(s.Age), MAX(s.Age) FROM singer s WHERE s.Country LIKE '%French%';
+Gold SQL:      SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[7/100] Database: concert_singer
+Question: Show the name and the release year of the song by the youngest singer.
+Predicted SQL: SELECT s.Name, s.Song_release_year FROM singer s ORDER BY s.Age ASC LIMIT 1;
+Gold SQL:      SELECT song_name ,  song_release_year FROM singer ORDER BY age LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[8/100] Database: concert_singer
+Question: What are the names and release years for all the songs of the youngest singer?
+Predicted SQL: SELECT s.Name, s.Song_release_year FROM singer s WHERE s.Age = (SELECT MIN(Age) FROM singer) ORDER BY s.Name NULLS LAST;
+Gold SQL:      SELECT song_name ,  song_release_year FROM singer ORDER BY age LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[9/100] Database: concert_singer
+Question: What are all distinct countries where singers above age 20 are from?
+Predicted SQL: SELECT DISTINCT s.Country FROM singer s WHERE s.Age > 20;
+Gold SQL:      SELECT DISTINCT country FROM singer WHERE age  >  20
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[10/100] Database: concert_singer
+Question: What are  the different countries with singers above age 20?
+Predicted SQL: SELECT s.Country FROM singer s WHERE s.Age > 20 GROUP BY s.Country ORDER BY COUNT(s.Country) DESC NULLS LAST;
+Gold SQL:      SELECT DISTINCT country FROM singer WHERE age  >  20
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[11/100] Database: concert_singer
+Question: Show all countries and the number of singers in each country.
+Predicted SQL: SELECT s.Country, COUNT(s.Singer_ID) AS number_of_singers FROM singer s GROUP BY s.Country ORDER BY number_of_singers DESC NULLS LAST;
+Gold SQL:      SELECT country ,  count(*) FROM singer GROUP BY country
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[12/100] Database: concert_singer
+Question: How many singers are from each country?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+Predicted SQL: SELECT s.Country, COUNT(DISTINCT si.Singer_ID) AS number_of_singers FROM singer s JOIN singer_in_concert si ON s.Singer_ID = si.Singer_ID GROUP BY s.Country ORDER BY number_of_singers DESC NULLS LAST;
+Gold SQL:      SELECT country ,  count(*) FROM singer GROUP BY country
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[13/100] Database: concert_singer
+Question: List all song names by singers above the average age.
+Predicted SQL: SELECT s.Name, s.Song_Name FROM singer s WHERE s.Age > (SELECT AVG(s2.Age) FROM singer s2) ORDER BY s.Name NULLS LAST;
+Gold SQL:      SELECT song_name FROM singer WHERE age  >  (SELECT avg(age) FROM singer)
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Joe Sharp', 'You'), ('John Nizinik', 'Gentleman'), ('Rose White', 'Sun')]
+DEBUG GOLD RESULT: [('You',), ('Sun',), ('Gentleman',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[14/100] Database: concert_singer
+Question: What are all the song names by singers who are older than average?
+Predicted SQL: SELECT s.Name, s.Song_Name FROM singer s WHERE s.Age > (SELECT AVG(s2.Age) FROM singer s2) ORDER BY s.Name, s.Song_Name NULLS LAST;
+Gold SQL:      SELECT song_name FROM singer WHERE age  >  (SELECT avg(age) FROM singer)
+DEBUG COLUMN WIDTH MISMATCH: pred=2, gold=1
+DEBUG PRED RESULT: [('Joe Sharp', 'You'), ('John Nizinik', 'Gentleman'), ('Rose White', 'Sun')]
+DEBUG GOLD RESULT: [('You',), ('Sun',), ('Gentleman',)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[15/100] Database: concert_singer
+Question: Show location and name for all stadiums with a capacity between 5000 and 10000.
+Predicted SQL: SELECT s.Name, s.Location, s.Capacity FROM stadium s WHERE s.Capacity BETWEEN 5000 AND 10000;
+Gold SQL:      SELECT LOCATION ,  name FROM stadium WHERE capacity BETWEEN 5000 AND 10000
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[16/100] Database: concert_singer
+Question: What are the locations and names of all stations with capacity between 5000 and 10000?
+WARNING:sql_p_work.orchestrator:schema error: no such table: station
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT s.Location, s.Name FROM stadium s WHERE s.Capacity BETWEEN 5000 AND 10000;
+Gold SQL:      SELECT LOCATION ,  name FROM stadium WHERE capacity BETWEEN 5000 AND 10000
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[17/100] Database: concert_singer
+Question: What is the maximum capacity and the average of all stadiums ?
+Predicted SQL: SELECT MAX(s.Capacity) AS Max_Capacity, AVG(s.Average) AS Average_Average FROM stadium s;
+Gold SQL:      select max(capacity), average from stadium
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[18/100] Database: concert_singer
+Question: What is the average and maximum capacities for all stadiums ?
+Predicted SQL: SELECT AVG(s.Capacity), MAX(s.Capacity) FROM stadium s;
+Gold SQL:      select avg(capacity) ,  max(capacity) from stadium
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[19/100] Database: concert_singer
+Question: What is the name and capacity for the stadium with highest average attendance?
+Predicted SQL: SELECT s.Name, s.Capacity FROM stadium s ORDER BY s.Average DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT name ,  capacity FROM stadium ORDER BY average DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[20/100] Database: concert_singer
+Question: What is the name and capacity for the stadium with the highest average attendance?
+Predicted SQL: SELECT s.Name, s.Capacity FROM stadium s ORDER BY s.Average DESC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT name ,  capacity FROM stadium ORDER BY average DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[21/100] Database: concert_singer
+Question: How many concerts are there in year 2014 or 2015?
+Predicted SQL: SELECT COUNT(DISTINCT c.concert_ID) FROM concert c WHERE c.Year IN ('2014', '2015');
+Gold SQL:      SELECT count(*) FROM concert WHERE YEAR  =  2014 OR YEAR  =  2015
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[22/100] Database: concert_singer
+Question: How many concerts occurred in 2014 or 2015?
+Predicted SQL: SELECT COUNT(DISTINCT c.concert_ID) FROM concert c WHERE c.Year IN ('2014', '2015');
+Gold SQL:      SELECT count(*) FROM concert WHERE YEAR  =  2014 OR YEAR  =  2015
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[23/100] Database: concert_singer
+Question: Show the stadium name and the number of concerts in each stadium.
+WARNING:sql_p_work.orchestrator:semantic mismatch: SEMANTIC MISMATCH: The question requests a separate aggregate for each category/entity, but the SQL aggregates all rows together. Add the appropriate grouping key.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: SEMANTIC MISMATCH: The question requests a separate aggregate for each category/entity, but the SQL aggregates all rows together. Add the appropriate grouping key.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: SEMANTIC MISMATCH: The question requests a separate aggregate for each category/entity, but the SQL aggregates all rows together. Add the appropriate grouping key.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: SEMANTIC MISMATCH: The question requests a separate aggregate for each category/entity, but the SQL aggregates all rows together. Add the appropriate grouping key.
+Predicted SQL: SELECT COUNT(c.concert_ID) OVER (PARTITION BY s.Country) AS num_concerts_per_country, s.Name AS singer_name, c.concert_Name, s.Country FROM singer AS s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID JOIN concert AS c ON sic.concert_ID = c.concert_ID;
+Gold SQL:      SELECT T2.name ,  count(*) FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id GROUP BY T1.stadium_id
+DEBUG COLUMN WIDTH MISMATCH: pred=4, gold=2
+DEBUG PRED RESULT: [(8, 'Justin Brown', 'Auditions', 'France'), (8, 'John Nizinik', 'Auditions', 'France'), (8, 'Justin Brown', 'Super bootcamp', 'France')]
+DEBUG GOLD RESULT: [("Stark's Park", 1), ('Glebe Park', 1), ('Somerset Park', 2)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[24/100] Database: concert_singer
+Question: For each stadium, how many concerts play there?
+Predicted SQL: SELECT s.Name, COUNT(c.concert_ID) AS concert_count FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID GROUP BY s.Name;
+Gold SQL:      SELECT T2.name ,  count(*) FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id GROUP BY T1.stadium_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[25/100] Database: concert_singer
+Question: Show the stadium name and capacity with most number of concerts in year 2014 or after.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.name
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.name
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.name
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.name
+Predicted SQL: SELECT s.Name AS singer_name, c.name AS concert_name, s.Song_Name, s.Song_release_year, s.Age, s.Is_male, c.Year, to_number(c.Year, '9999') AS concert_year, s.Country, rank() OVER (PARTITION BY c.Year ORDER BY COUNT(c.concert_ID) DESC) AS rank FROM singer s JOIN singer_in_concert sic ON s.Singer_ID = sic.Singer_ID JOIN concert c ON sic.concert_ID = c.concert_ID WHERE to_number(c.Year, '9999') >= 2014 GROUP BY s.Name, c.name, s.Song_Name, s.Song_release_year, s.Age, s.Is_male, c.Year;
+Gold SQL:      SELECT T2.name ,  T2.capacity FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.year  >=  2014 GROUP BY T2.stadium_id ORDER BY count(*) DESC LIMIT 1
+--> Result: FAILED (Prediction execution error: no such column: c.name)
+------------------------------------------------------------------------
+[26/100] Database: concert_singer
+Question: What is the name and capacity of the stadium with the most concerts after 2013 ?
+Predicted SQL: SELECT s.Name, s.Capacity FROM stadium s JOIN (SELECT c.Stadium_ID, COUNT(c.concert_ID) AS concert_count FROM concert c WHERE c.Year > '2013' GROUP BY c.Stadium_ID) AS subquery ON s.Stadium_ID = subquery.stadium_id ORDER BY subquery.concert_count DESC LIMIT 1;
+Gold SQL:      select t2.name ,  t2.capacity from concert as t1 join stadium as t2 on t1.stadium_id  =  t2.stadium_id where t1.year  >  2013 group by t2.stadium_id order by count(*) desc limit 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[27/100] Database: concert_singer
+Question: Which year has most number of concerts?
+Predicted SQL: SELECT c.Year FROM concert AS c GROUP BY c.Year ORDER BY COUNT(c.concert_ID) DESC LIMIT 1;
+Gold SQL:      SELECT YEAR FROM concert GROUP BY YEAR ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[28/100] Database: concert_singer
+Question: What is the year that had the most concerts?
+Predicted SQL: SELECT c.Year FROM concert AS c GROUP BY c.Year ORDER BY COUNT(c.concert_ID) DESC LIMIT 1;
+Gold SQL:      SELECT YEAR FROM concert GROUP BY YEAR ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[29/100] Database: concert_singer
+Question: Show the stadium names without any concert.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.Name FROM stadium s LEFT JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Stadium_ID IS NULL;
+Gold SQL:      SELECT name FROM stadium WHERE stadium_id NOT IN (SELECT stadium_id FROM concert)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[30/100] Database: concert_singer
+Question: What are the names of the stadiums without any concerts?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.Name FROM stadium s LEFT JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Stadium_ID IS NULL;
+Gold SQL:      SELECT name FROM stadium WHERE stadium_id NOT IN (SELECT stadium_id FROM concert)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[31/100] Database: concert_singer
+Question: Show countries where a singer above age 40 and a singer below 30 are from.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: population_bounds_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: population_bounds_to_intersect
+Predicted SQL: SELECT s.Country FROM singer s WHERE s.Age > 40 INTERSECT SELECT s.Country FROM singer s WHERE s.Age < 30;
+Gold SQL:      SELECT country FROM singer WHERE age  >  40 INTERSECT SELECT country FROM singer WHERE age  <  30
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[32/100] Database: concert_singer
+Question: Show names for all stadiums except for stadiums having a concert in year 2014.
+Predicted SQL: SELECT DISTINCT s.Name FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year != '2014';
+Gold SQL:      SELECT name FROM stadium EXCEPT SELECT T2.name FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.year  =  2014
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[33/100] Database: concert_singer
+Question: What are the names of all stadiums that did not have a concert in 2014?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.Name FROM stadium s LEFT JOIN concert c ON s.Stadium_ID = c.Stadium_ID AND c.Year = '2014' WHERE c.Stadium_ID IS NULL;
+Gold SQL:      SELECT name FROM stadium EXCEPT SELECT T2.name FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.year  =  2014
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[34/100] Database: concert_singer
+Question: Show the name and theme for all concerts and the number of singers in each concert.
+Predicted SQL: SELECT c.concert_Name, c.Theme, COUNT(si.Singer_ID) AS number_of_singers FROM concert c JOIN singer_in_concert siic ON c.concert_ID = siic.concert_ID JOIN singer si ON siic.Singer_ID = si.Singer_ID GROUP BY c.concert_Name, c.Theme;
+Gold SQL:      SELECT T2.concert_name ,  T2.theme ,  count(*) FROM singer_in_concert AS T1 JOIN concert AS T2 ON T1.concert_id  =  T2.concert_id GROUP BY T2.concert_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[35/100] Database: concert_singer
+Question: What are the names , themes , and number of singers for every concert ?
+Predicted SQL: SELECT c.concert_Name, c.Theme, COUNT(si.Singer_ID) AS number_of_singers FROM concert c JOIN singer_in_concert siic ON c.concert_ID = siic.concert_ID JOIN singer si ON siic.Singer_ID = si.Singer_ID GROUP BY c.concert_Name, c.Theme;
+Gold SQL:      select t2.concert_name ,  t2.theme ,  count(*) from singer_in_concert as t1 join concert as t2 on t1.concert_id  =  t2.concert_id group by t2.concert_id
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[36/100] Database: concert_singer
+Question: List singer names and number of concerts for each singer.
+Predicted SQL: SELECT COUNT(si.concert_ID) AS concert_count, s.Name FROM singer AS s JOIN singer_in_concert AS si ON s.Singer_ID = si.Singer_ID GROUP BY s.Name ORDER BY concert_count DESC;
+Gold SQL:      SELECT T2.name ,  count(*) FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id GROUP BY T2.singer_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[37/100] Database: concert_singer
+Question: What are the names of the singers and number of concerts for each person?
+Predicted SQL: SELECT COUNT(c.concert_ID) AS num_concerts, s.Name FROM singer AS s JOIN singer_in_concert AS c ON s.Singer_ID = c.Singer_ID GROUP BY s.Name;
+Gold SQL:      SELECT T2.name ,  count(*) FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id GROUP BY T2.singer_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[38/100] Database: concert_singer
+Question: List all singer names in concerts in year 2014.
+Predicted SQL: SELECT DISTINCT s.Name FROM singer AS s JOIN singer_in_concert AS sic ON CAST(s.Singer_ID AS TEXT) = sic.Singer_ID JOIN concert AS c ON sic.concert_ID = c.concert_ID WHERE c.Year = '2014';
+Gold SQL:      SELECT T2.name FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id JOIN concert AS T3 ON T1.concert_id  =  T3.concert_id WHERE T3.year  =  2014
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[39/100] Database: concert_singer
+Question: What are the names of the singers who performed in a concert in 2014?
+Predicted SQL: SELECT DISTINCT s.Name FROM singer AS s JOIN singer_in_concert AS sic ON CAST(s.Singer_ID AS TEXT) = sic.Singer_ID JOIN concert AS c ON sic.concert_ID = c.concert_ID WHERE c.Year = '2014';
+Gold SQL:      SELECT T2.name FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id JOIN concert AS T3 ON T1.concert_id  =  T3.concert_id WHERE T3.year  =  2014
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[40/100] Database: concert_singer
+Question: what is the name and nation of the singer who have a song having 'Hey' in its name?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+Predicted SQL: SELECT s.Name, s.Country FROM singer s WHERE s.Song_Name LIKE '%Hey%' GROUP BY s.Name, s.Country;
+Gold SQL:      SELECT name ,  country FROM singer WHERE song_name LIKE '%Hey%'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=1
+------------------------------------------------------------------------
+[41/100] Database: concert_singer
+Question: What is the name and country of origin of every singer who has a song with the word 'Hey' in its title?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+Predicted SQL: SELECT DISTINCT s.Name, s.Country FROM singer s WHERE s.Song_Name LIKE '%Hey%' ORDER BY s.Name NULLS LAST;
+Gold SQL:      SELECT name ,  country FROM singer WHERE song_name LIKE '%Hey%'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=1
+------------------------------------------------------------------------
+[42/100] Database: concert_singer
+Question: Find the name and location of the stadiums which some concerts happened in the years of both 2014 and 2015.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT DISTINCT s.Name AS Stadium_Name, s.Location FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2014' INTERSECT SELECT DISTINCT s.Name AS Stadium_Name, s.Location FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2015';
+Gold SQL:      SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2014 INTERSECT SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2015
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[43/100] Database: concert_singer
+Question: What are the names and locations of the stadiums that had concerts that occurred in both 2014 and 2015?
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT DISTINCT s.Name, s.Location FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2014' INTERSECT SELECT DISTINCT s.Name, s.Location FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2015';
+Gold SQL:      SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2014 INTERSECT SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2015
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[44/100] Database: concert_singer
+Question: Find the number of concerts happened in the stadium with the highest capacity .
+Predicted SQL: SELECT COUNT(c.concert_ID) AS number_of_concerts FROM concert c JOIN stadium s ON c.Stadium_ID = s.Stadium_ID WHERE s.Capacity = (SELECT MAX(Capacity) FROM stadium);
+Gold SQL:      select count(*) from concert where stadium_id = (select stadium_id from stadium order by capacity desc limit 1)
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[45/100] Database: concert_singer
+Question: What are the number of concerts that occurred in the stadium with the largest capacity ?
+Predicted SQL: SELECT COUNT(c.concert_ID) AS number_of_concerts FROM concert c JOIN stadium s ON c.Stadium_ID = s.Stadium_ID ORDER BY s.Capacity DESC NULLS LAST LIMIT 1;
+Gold SQL:      select count(*) from concert where stadium_id = (select stadium_id from stadium order by capacity desc limit 1)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[46/100] Database: pets_1
+Question: Find the number of pets whose weight is heavier than 10.
+Predicted SQL: SELECT COUNT(DISTINCT p.PetID) FROM Pets p WHERE p.weight > 10;
+Gold SQL:      SELECT count(*) FROM pets WHERE weight  >  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[47/100] Database: pets_1
+Question: How many pets have a greater weight than 10?
+Predicted SQL: SELECT COUNT(*) FROM Pets p WHERE p.weight > 10;
+Gold SQL:      SELECT count(*) FROM pets WHERE weight  >  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[48/100] Database: pets_1
+Question: Find the weight of the youngest dog.
+Predicted SQL: SELECT MIN(p.weight) AS min_weight FROM Pets p WHERE p.PetType = 'dog' ORDER BY p.pet_age ASC LIMIT 1;
+Gold SQL:      SELECT weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[49/100] Database: pets_1
+Question: How much does the youngest dog weigh?
+Predicted SQL: SELECT MIN(p.weight) AS min_weight FROM Pets p WHERE p.PetType = 'dog';
+Gold SQL:      SELECT weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[50/100] Database: pets_1
+Question: Find the maximum weight for each type of pet. List the maximum weight and pet type.
+Predicted SQL: SELECT MAX(p.weight) AS max_weight, p.PetType FROM Pets AS p GROUP BY p.PetType ORDER BY max_weight DESC;
+Gold SQL:      SELECT max(weight) ,  petType FROM pets GROUP BY petType
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[51/100] Database: pets_1
+Question: List the maximum weight and type for each type of pet.
+Predicted SQL: SELECT MAX(p.weight) AS max_weight, p.PetType FROM Pets AS p GROUP BY p.PetType ORDER BY max_weight DESC;
+Gold SQL:      SELECT max(weight) ,  petType FROM pets GROUP BY petType
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[52/100] Database: pets_1
+Question: Find number of pets owned by students who are older than 20.
+Predicted SQL: SELECT COUNT(DISTINCT h.PetID) AS number_of_pets FROM has_pet h JOIN student s ON h.StuID = s.StuID WHERE s.Age > 20;
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.age  >  20
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[53/100] Database: pets_1
+Question: How many pets are owned by students that have an age greater than 20?
+Predicted SQL: SELECT COUNT(DISTINCT h.PetID) AS number_of_pets FROM has_pet h JOIN student s ON h.StuID = s.StuID WHERE s.Age > 20;
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.age  >  20
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[54/100] Database: pets_1
+Question: Find the number of dog pets that are raised by female students (with sex F).
+Predicted SQL: SELECT COUNT(DISTINCT hp.PetID) AS number_of_pets FROM has_pet hp JOIN student s ON hp.StuID = s.StuID JOIN pets p ON hp.PetID = p.PetID WHERE s.Sex = 'F' AND p.PetType = 'dog';
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T2.petid  =  T3.petid WHERE T1.sex  =  'F' AND T3.pettype  =  'dog'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[55/100] Database: pets_1
+Question: How many dog pets are raised by female students?
+Predicted SQL: SELECT COUNT(DISTINCT hp.PetID) AS number_of_pets FROM has_pet hp JOIN pets p ON hp.PetID = p.PetID JOIN student s ON hp.StuID = s.StuID WHERE p.PetType = 'dog' AND s.Sex = 'F';
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T2.petid  =  T3.petid WHERE T1.sex  =  'F' AND T3.pettype  =  'dog'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[56/100] Database: pets_1
+Question: Find the number of distinct type of pets.
+Predicted SQL: SELECT COUNT(DISTINCT p.PetType) FROM Pets p;
+Gold SQL:      SELECT count(DISTINCT pettype) FROM pets
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[57/100] Database: pets_1
+Question: How many different types of pet are there?
+Predicted SQL: SELECT COUNT(DISTINCT p.PetType) AS number_of_pet_types FROM Pets p;
+Gold SQL:      SELECT count(DISTINCT pettype) FROM pets
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[58/100] Database: pets_1
+Question: Find the first name of students who have cat or dog pet.
+Predicted SQL: SELECT DISTINCT s.Fname FROM Student AS s JOIN Has_Pet AS hp ON s.StuID = hp.StuID JOIN Pets AS p ON hp.PetID = p.PetID WHERE p.PetType IN ('cat', 'dog') ORDER BY s.Fname NULLS LAST;
+Gold SQL:      SELECT DISTINCT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat' OR T3.pettype  =  'dog'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[59/100] Database: pets_1
+Question: What are the first names of every student who has a cat or dog as a pet?
+Predicted SQL: SELECT DISTINCT s.Fname FROM Student s JOIN Has_Pet hp ON s.StuID = hp.StuID JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType IN ('cat', 'dog');
+Gold SQL:      SELECT DISTINCT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat' OR T3.pettype  =  'dog'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[60/100] Database: pets_1
+Question: Find the first name of students who have both cat and dog pets .
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT DISTINCT s.Fname FROM Student s JOIN Has_Pet hp ON s.StuID = hp.StuID JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat' GROUP BY s.Fname HAVING COUNT(DISTINCT p.PetType) = 2 INTERSECT SELECT DISTINCT s.Fname FROM Student s JOIN Has_Pet hp ON s.StuID = hp.StuID JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType = 'dog' GROUP BY s.Fname HAVING COUNT(DISTINCT p.PetType) = 2;
+Gold SQL:      select t1.fname from student as t1 join has_pet as t2 on t1.stuid  =  t2.stuid join pets as t3 on t3.petid  =  t2.petid where t3.pettype  =  'cat' intersect select t1.fname from student as t1 join has_pet as t2 on t1.stuid  =  t2.stuid join pets as t3 on t3.petid  =  t2.petid where t3.pettype  =  'dog'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[61/100] Database: pets_1
+Question: What are the students' first names who have both cats and dogs as pets?
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT DISTINCT s.Fname FROM Student s JOIN Has_Pet hp ON s.StuID = hp.StuID JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat' GROUP BY s.Fname HAVING COUNT(DISTINCT p.PetType) = 2 INTERSECT SELECT DISTINCT s.Fname FROM Student s JOIN Has_Pet hp ON s.StuID = hp.StuID JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType = 'dog' GROUP BY s.Fname HAVING COUNT(DISTINCT p.PetType) = 2;
+Gold SQL:      SELECT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat' INTERSECT SELECT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'dog'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[62/100] Database: pets_1
+Question: Find the major and age of students who do not have a cat pet.
+Predicted SQL: SELECT DISTINCT s.Major, s.Age FROM Student AS s WHERE NOT s.StuID IN (SELECT h.StuID FROM Has_Pet AS h JOIN Pets AS p ON h.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT major ,  age FROM student WHERE stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[63/100] Database: pets_1
+Question: What major is every student who does not own a cat as a pet, and also how old are they?
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.pet_type
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.pet_type
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.pet_type
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.pet_type
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.pet_type
+Predicted SQL: SELECT DISTINCT s.Major, s.Age FROM Student s LEFT JOIN Has_Pet AS hp ON s.StuID = hp.StuID WHERE hp.PetID IS NULL AND s.pet_type = 'cat';
+Gold SQL:      SELECT major ,  age FROM student WHERE stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+--> Result: FAILED (Prediction execution error: no such column: s.pet_type)
+------------------------------------------------------------------------
+[64/100] Database: pets_1
+Question: Find the id of students who do not have a cat pet.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: entity_negation
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: entity_negation
+Predicted SQL: SELECT DISTINCT s.StuID FROM student AS s WHERE NOT s.StuID IN (SELECT hp.StuID FROM has_pet AS hp JOIN pets AS p ON hp.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT stuid FROM student EXCEPT SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[65/100] Database: pets_1
+Question: What are the ids of the students who do not own cats as pets?
+WARNING:sql_p_work.orchestrator:schema error: no such column: pet_type
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such column: pet_type
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: pet_type
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: pet_type
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:schema error: no such column: pet_type
+Predicted SQL: SELECT DISTINCT s.StuID FROM student s LEFT JOIN has_pet AS hp ON s.StuID = hp.StuID AND hp.PetID = (SELECT PetID FROM pets WHERE pet_type = 'cat') WHERE hp.StuID IS NULL;
+Gold SQL:      SELECT stuid FROM student EXCEPT SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat'
+--> Result: FAILED (Prediction execution error: no such column: pet_type)
+------------------------------------------------------------------------
+[66/100] Database: pets_1
+Question: Find the first name and age of students who have a dog but do not have a cat as a pet.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: entity_negation
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: entity_negation
+Predicted SQL: SELECT DISTINCT s.Fname, s.Age FROM Student s WHERE s.StuID NOT IN (SELECT hp.StuID FROM Has_Pet hp JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'dog' AND T1.stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[67/100] Database: pets_1
+Question: What is the first name of every student who has a dog but does not have a cat?
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: entity_negation
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: entity_negation
+Predicted SQL: SELECT DISTINCT s.Fname FROM Student s WHERE s.StuID NOT IN (SELECT hp.StuID FROM Has_Pet hp JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'dog' AND T1.stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [('Tracy',), ('Shiela',), ('Dinesh',)]
+DEBUG GOLD RESULT: [('Tracy', 19), ('Tracy', 19)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[68/100] Database: pets_1
+Question: Find the type and weight of the youngest pet.
+Predicted SQL: SELECT p.PetType, p.weight FROM Pets p ORDER BY p.pet_age ASC LIMIT 1;
+Gold SQL:      SELECT pettype ,  weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[69/100] Database: pets_1
+Question: What type of pet is the youngest animal, and how much does it weigh?
+Predicted SQL: SELECT p.PetType, p.weight FROM pets p ORDER BY p.pet_age ASC LIMIT 1;
+Gold SQL:      SELECT pettype ,  weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[70/100] Database: pets_1
+Question: Find the id and weight of all pets whose age is older than 1.
+Predicted SQL: SELECT p.PetID, p.weight FROM pets p WHERE p.pet_age > 1;
+Gold SQL:      SELECT petid ,  weight FROM pets WHERE pet_age  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[71/100] Database: pets_1
+Question: What is the id and weight of every pet who is older than 1?
+Predicted SQL: SELECT p.PetID, p.weight FROM pets p WHERE p.pet_age > 1;
+Gold SQL:      SELECT petid ,  weight FROM pets WHERE pet_age  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[72/100] Database: pets_1
+Question: Find the average and maximum age for each type of pet.
+Predicted SQL: SELECT AVG(p.pet_age) AS average_age, MAX(p.pet_age) AS maximum_age, p.PetType FROM Pets AS p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(pet_age) ,  max(pet_age) ,  pettype FROM pets GROUP BY pettype
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[73/100] Database: pets_1
+Question: What is the average and maximum age for each pet type?
+Predicted SQL: SELECT AVG(p.pet_age) AS average_age, MAX(p.pet_age) AS maximum_age, p.PetType FROM Pets AS p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(pet_age) ,  max(pet_age) ,  pettype FROM pets GROUP BY pettype
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[74/100] Database: pets_1
+Question: Find the average weight for each pet type.
+Predicted SQL: SELECT AVG(p.weight) AS average_weight, p.PetType FROM Pets AS p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(weight) ,  pettype FROM pets GROUP BY pettype
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[75/100] Database: pets_1
+Question: What is the average weight for each type of pet?
+Predicted SQL: SELECT AVG(p.weight) AS average_weight, p.PetType FROM Pets AS p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(weight) ,  pettype FROM pets GROUP BY pettype
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[76/100] Database: pets_1
+Question: Find the first name and age of students who have a pet.
+Predicted SQL: SELECT DISTINCT s.Fname, s.Age FROM Student AS s JOIN Has_Pet AS h ON s.StuID = h.StuID;
+Gold SQL:      SELECT DISTINCT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[77/100] Database: pets_1
+Question: What are the different first names and ages of the students who do have pets?
+Predicted SQL: SELECT DISTINCT s.Fname, s.Age FROM Student s JOIN Has_Pet h ON s.StuID = h.StuID;
+Gold SQL:      SELECT DISTINCT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[78/100] Database: pets_1
+Question: Find the id of the pet owned by student whose last name is ‘Smith’.
+Predicted SQL: SELECT DISTINCT p.PetID FROM student AS s JOIN has_pet AS hp ON s.StuID = hp.StuID JOIN pets AS p ON hp.PetID = p.PetID WHERE s.LName = 'Smith' ORDER BY p.PetID NULLS LAST;
+Gold SQL:      SELECT T2.petid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.Lname  =  'Smith'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[79/100] Database: pets_1
+Question: What is the id of the pet owned by the student whose last name is 'Smith'?
+Predicted SQL: SELECT DISTINCT p.PetID FROM student AS s JOIN has_pet AS hp ON s.StuID = hp.StuID JOIN pets AS p ON hp.PetID = p.PetID WHERE s.LName = 'Smith' ORDER BY p.PetID NULLS LAST;
+Gold SQL:      SELECT T2.petid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.Lname  =  'Smith'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[80/100] Database: pets_1
+Question: Find the number of pets for each student who has any pet and student id.
+Predicted SQL: SELECT COUNT(h.PetID) AS total_pets, s.StuID FROM student AS s JOIN has_pet AS h ON s.StuID = h.StuID GROUP BY s.StuID ORDER BY total_pets DESC;
+Gold SQL:      SELECT count(*) ,  T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid GROUP BY T1.stuid
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[81/100] Database: pets_1
+Question: For students who have pets , how many pets does each student have ? list their ids instead of names .
+Predicted SQL: SELECT s.StuID, COUNT(h.PetID) AS pet_count FROM student s JOIN has_pet h ON s.StuID = h.StuID GROUP BY s.StuID ORDER BY pet_count DESC NULLS LAST;
+Gold SQL:      select count(*) ,  t1.stuid from student as t1 join has_pet as t2 on t1.stuid  =  t2.stuid group by t1.stuid
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[82/100] Database: pets_1
+Question: Find the first name and gender of student who have more than one pet.
+Predicted SQL: SELECT s.Fname, s.Sex FROM Student s JOIN Has_Pet hp ON s.StuID = hp.StuID GROUP BY s.Fname, s.Sex HAVING COUNT(hp.PetID) > 1;
+Gold SQL:      SELECT T1.fname ,  T1.sex FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid GROUP BY T1.stuid HAVING count(*)  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[83/100] Database: pets_1
+Question: What is the first name and gender of the all the students who have more than one pet?
+Predicted SQL: SELECT s.Fname, s.Sex FROM Student s JOIN Has_Pet hp ON s.StuID = hp.StuID GROUP BY s.Fname, s.Sex HAVING COUNT(hp.PetID) > 1;
+Gold SQL:      SELECT T1.fname ,  T1.sex FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid GROUP BY T1.stuid HAVING count(*)  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[84/100] Database: pets_1
+Question: Find the last name of the student who has a cat that is age 3.
+Predicted SQL: SELECT DISTINCT s.LName FROM Student AS s JOIN Has_Pet AS hp ON s.StuID = hp.StuID JOIN Pets AS p ON hp.PetID = p.PetID WHERE p.pet_age = 3 AND p.PetType = 'cat' ORDER BY s.LName NULLS LAST;
+Gold SQL:      SELECT T1.lname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pet_age  =  3 AND T3.pettype  =  'cat'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[85/100] Database: pets_1
+Question: What is the last name of the student who has a cat that is 3 years old?
+Predicted SQL: SELECT DISTINCT s.LName FROM Student AS s JOIN Has_Pet AS hp ON s.StuID = hp.StuID JOIN Pets AS p ON hp.PetID = p.PetID WHERE p.pet_age = 3 AND p.PetType = 'cat' ORDER BY s.LName NULLS LAST;
+Gold SQL:      SELECT T1.lname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pet_age  =  3 AND T3.pettype  =  'cat'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[86/100] Database: pets_1
+Question: Find the average age of students who do not have any pet .
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT AVG(s.Age) FROM Student s LEFT JOIN Has_Pet h ON s.StuID = h.StuID WHERE h.StuID IS NULL;
+Gold SQL:      select avg(age) from student where stuid not in (select stuid from has_pet)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[87/100] Database: pets_1
+Question: What is the average age for all students who do not own any pets ?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+WARNING:sql_p_work.orchestrator:LLM repair returned unchanged SQL.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT AVG(s.Age) FROM Student s LEFT JOIN Has_Pet h ON s.StuID = h.StuID WHERE h.StuID IS NULL;
+Gold SQL:      select avg(age) from student where stuid not in (select stuid from has_pet)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=0, llm=3
+------------------------------------------------------------------------
+[88/100] Database: car_1
+Question: How many continents are there?
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.continent
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT COUNT(DISTINCT c2.Continent) FROM car_makers c JOIN countries c2 ON c.Country = c2.CountryId;
+Gold SQL:      SELECT count(*) FROM CONTINENTS;
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[89/100] Database: car_1
+Question: What is the number of continents?
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.continent
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT COUNT(DISTINCT c2.Continent) FROM car_makers c JOIN countries c2 ON c.Country = c2.CountryId;
+Gold SQL:      SELECT count(*) FROM CONTINENTS;
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[90/100] Database: car_1
+Question: How many countries does each continent have? List the continent id, continent name and the number of countries.
+Predicted SQL: SELECT c.ContId, c.Continent, COUNT(DISTINCT co.CountryId) AS country_count FROM continents c JOIN countries co ON c.ContId = co.Continent GROUP BY c.ContId, c.Continent ORDER BY country_count DESC NULLS LAST;
+Gold SQL:      SELECT T1.ContId ,  T1.Continent ,  count(*) FROM CONTINENTS AS T1 JOIN COUNTRIES AS T2 ON T1.ContId  =  T2.Continent GROUP BY T1.ContId;
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[91/100] Database: car_1
+Question: For each continent, list its id, name, and how many countries it has?
+Predicted SQL: SELECT c.ContId, c.Continent, COUNT(DISTINCT co.CountryId) AS country_count FROM continents c JOIN countries co ON c.ContId = co.Continent GROUP BY c.ContId, c.Continent ORDER BY country_count DESC NULLS LAST;
+Gold SQL:      SELECT T1.ContId ,  T1.Continent ,  count(*) FROM CONTINENTS AS T1 JOIN COUNTRIES AS T2 ON T1.ContId  =  T2.Continent GROUP BY T1.ContId;
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[92/100] Database: car_1
+Question: How many countries are listed?
+Predicted SQL: SELECT COUNT(DISTINCT c.Country) FROM car_makers c;
+Gold SQL:      SELECT count(*) FROM COUNTRIES;
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[93/100] Database: car_1
+Question: How many countries exist?
+Predicted SQL: SELECT COUNT(DISTINCT c.Country) FROM car_makers c;
+Gold SQL:      SELECT count(*) FROM COUNTRIES;
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[94/100] Database: car_1
+Question: How many models does each car maker produce? List maker full name, id and the number.
+Predicted SQL: SELECT c.FullName, c.Id, COUNT(m.Model) AS model_count FROM car_makers c JOIN model_list m ON c.Id = m.Maker GROUP BY c.FullName, c.Id ORDER BY model_count DESC NULLS LAST;
+Gold SQL:      SELECT T1.FullName ,  T1.Id ,  count(*) FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker GROUP BY T1.Id;
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[95/100] Database: car_1
+Question: What is the full name of each car maker, along with its id and how many models it produces?
+Predicted SQL: SELECT c.Id, c.FullName, COUNT(m.Model) AS model_count FROM car_makers c JOIN model_list m ON c.Id = m.Maker GROUP BY c.Id, c.FullName;
+Gold SQL:      SELECT T1.FullName ,  T1.Id ,  count(*) FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker GROUP BY T1.Id;
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[96/100] Database: car_1
+Question: Which model of the car has the minimum horsepower?
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.model
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT cn.Model FROM cars_data c JOIN car_names cn ON c.Id = cn.MakeId ORDER BY c.Horsepower ASC NULLS LAST LIMIT 1;
+Gold SQL:      SELECT T1.Model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id ORDER BY T2.horsepower ASC LIMIT 1;
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[97/100] Database: car_1
+Question: What is the model of the car with the smallest amount of horsepower?
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.model
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT cn.Model FROM cars_data c JOIN car_names cn ON c.Id = cn.MakeId ORDER BY c.Horsepower ASC LIMIT 1;
+Gold SQL:      SELECT T1.Model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id ORDER BY T2.horsepower ASC LIMIT 1;
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[98/100] Database: car_1
+Question: Find the model of the car whose weight is below the average weight.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.model
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT cn.Model FROM cars_data c JOIN car_names cn ON c.Id = cn.MakeId WHERE c.Weight < (SELECT AVG(c2.Weight) FROM cars_data c2);
+Gold SQL:      SELECT T1.model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id WHERE T2.Weight  <  (SELECT avg(Weight) FROM CARS_DATA)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[99/100] Database: car_1
+Question: What is the model for the car with a weight smaller than the average?
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.model
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT cn.Model FROM cars_data c JOIN car_names cn ON c.Id = cn.MakeId WHERE c.Weight < (SELECT AVG(c2.Weight) FROM cars_data c2) ORDER BY cn.Model NULLS LAST;
+Gold SQL:      SELECT T1.model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id WHERE T2.Weight  <  (SELECT avg(Weight) FROM CARS_DATA)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[100/100] Database: car_1
+Question: Find the name of the makers that produced some cars in the year of 1970?
+Predicted SQL: SELECT DISTINCT m.Maker FROM car_makers m JOIN car_names n ON m.Id = n.Make JOIN cars_data d ON n.MakeId = d.Id WHERE d.Year = 1970;
+Gold SQL:      SELECT DISTINCT T1.Maker FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker JOIN CAR_NAMES AS T3 ON T2.model  =  T3.model JOIN CARS_DATA AS T4 ON T3.MakeId  =  T4.id WHERE T4.year  =  '1970';
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+
+============================================================
+ Evaluation Benchmark Complete
+============================================================
+ Evaluated Queries:       100
+ Execution Matches:       72
+ Execution Accuracy:      72.00%
+ First-Pass Successes:    54 (54.00%)
+ Repaired Successes:      18 (18.00%)
+ Deterministic Repair Successes: 11
+ LLM Repair Successes:   7
+ Empty Predictions:       0
+ Runtime Failures:        3
+ Column Width Mismatches: 4
+ Missing DBs Skipped:     0
+------------------------------------------------------------
+ Valid Final Plans:       N/A
+ Queries with Plan Repair: 0
+ Invalid Final Plans:     N/A
+============================================================
+

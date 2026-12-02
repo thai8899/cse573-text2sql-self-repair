@@ -1,0 +1,3 @@
+mode,evaluated,matches,execution_accuracy,first_pass,repaired,deterministic_repair_successes,llm_repair_successes,runtime_failures,width_mismatches,valid_final_plans,queries_with_plan_repair,invalid_final_plans,evaluation_schedule
+E_JSON,1034,598,57.83,511,87,29,62,137,80,595,503,439,single run (indices 0-1033)
+E_NO_PLAN,1034,640,61.90,583,57,38,22,54,97,,,,four chunks (0-546; 547-746; 747-946; 947-1033) aggregated from raw counts

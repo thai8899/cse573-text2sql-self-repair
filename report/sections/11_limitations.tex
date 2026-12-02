@@ -1,0 +1,84 @@
+\section{Limitations and Threats to Validity}
+\label{sec:limitations}
+
+\paragraph{One benchmark, one split.}
+We evaluate only on the Spider~1.0 development set, not on the hidden test set,
+BIRD or Spider~2.0. Spider databases are small and clean compared with
+production databases.
+
+\paragraph{Execution accuracy is not equivalence.}
+\EX{} compares results on one database instance. Two different queries can return
+the same rows by coincidence. For example, a query for ``the weight of the
+youngest dog'' that returns \texttt{MIN(weight)} (the lightest dog) is wrong,
+yet it matches if the youngest dog happens to be the lightest. Our \EX{} is also a
+local implementation. Order sensitivity is decided by whether the gold SQL
+contains \texttt{ORDER BY}, and column counts are compared on the first row. It is
+neither the official Spider script nor test-suite evaluation
+\cite{zhong2020testsuite}, and it does not establish formal SQL equivalence.
+
+\paragraph{Pilot versus full results.}
+The first-100 ablation covers three of the 20 dev databases. Its accuracies
+are much higher than full-dev accuracies, and the E\_JSON / E\_NO\_PLAN ranking
+was a near-tie there. Only E\_JSON and E\_NO\_PLAN were run on all 1{,}034
+questions, so the component-level effects (RQ1, the C$\rightarrow$D gain) are
+measured on 100 questions only.
+
+\paragraph{Rule development on evaluation data.}
+The deterministic rules and verifier heuristics were developed iteratively while
+analysing failures on Spider dev, and some triggers mention dev schemas directly
+(\cref{sec:semanticrepair}). We had no separate held-out set for rule
+development, so dev results for rule-based components are likely optimistic.
+A clean estimate would require tuning on Spider train and testing on dev, or
+testing on a different benchmark.
+
+\paragraph{Counter semantics.}
+``First-pass'' in configurations with projection control includes
+pre-verification normalization. ``Success after repair'' counts any question
+where an LLM repair \emph{call} was made, even if the returned SQL was unchanged.
+The raw logs show how large this effect is: in 11 of E\_NO\_PLAN's 57 repaired
+successes (7 of E\_JSON's 87), no deterministic repair applied and every LLM call
+returned the unchanged SQL, so the final SQL is the first-pass SQL. At most 46 of
+the 57 therefore had a repair step that returned different SQL, and some of those
+changes are cosmetic (for example a dropped \texttt{AS} keyword,
+\cref{sec:ablation}).
+
+\paragraph{Verifier errors.}
+The semantic detectors are heuristic. They can flag correct SQL (the
+\texttt{LEFT JOIN \dots{} IS NULL} anti-join in \cref{tab:cases}), which wastes the
+repair budget and leaves a correct query with status \emph{failed}. They can also
+miss wrong SQL. Pipeline status and execution correctness therefore do not
+always agree, and our demo shows both.
+
+\paragraph{Planner prompt artifact.}
+The JSON planner prompt's example uses placeholder identifiers
+(\texttt{exact.schema.Column}, \texttt{exact\_table}) that the planner sometimes
+copied, and 78 of E\_JSON's full-dev runtime failures carry such a prefix
+(\cref{sec:fulldev}). The E\_JSON numbers therefore describe this prompt, not
+the best JSON planner we could have built. We report the result as run and did
+not rerun it with a corrected prompt.
+
+\paragraph{Planner fidelity and model choice.}
+The planner is an untrained 1.5B model. Only 57.54\% of E\_JSON's full-dev final
+plans were valid, and validity does not guarantee faithfulness. Our conclusions
+about planning apply to this setting. A larger or fine-tuned planner might
+behave differently.
+
+\paragraph{Finite rule coverage and LLM behavior.}
+Each deterministic rule covers one pattern and query shape (for example, entity
+negation only through an entity--relationship--item join). LLM repair can return
+unchanged or worse SQL. The three-call bound limits cost, but it also limits how
+much the LLM can recover.
+
+\paragraph{No fine-tuning, no significance testing.}
+Both models are used as released. We report single greedy runs without
+confidence intervals or significance tests. The 4.06-point full-dev difference
+is an observed difference, not a statistically tested one.
+
+\paragraph{Compute and reproducibility.}
+A full run takes many A100 GPU-hours, model downloads of roughly 17\,GB, and,
+on our cluster, chunked execution across allocations. Greedy decoding makes runs
+nearly deterministic, but GPU kernels, library versions and model revisions can
+still cause small differences. The raw logs of the final runs are stored in
+\texttt{results/raw\_logs/}. One E\_NO\_PLAN chunk was interrupted before it
+printed a summary, so its counts are a reconstruction from its per-question
+records; the same reconstruction reproduces all twelve printed summaries.

@@ -1,0 +1,56 @@
+\section{Background and Related Work}
+\label{sec:related}
+
+\paragraph{Benchmarks.}
+Spider~\cite{yu2018spider} is a cross-domain Text-to-SQL benchmark of
+human-written questions and SQL queries over 200 multi-table databases in 138
+domains. Its train, development and test splits use disjoint databases, so a
+model must generalize to unseen schemas. BIRD~\cite{li2023bird} adds large,
+noisy databases and external knowledge. Spider~2.0~\cite{lei2025spider2} targets
+enterprise workflows with much larger schemas and multiple SQL dialects. We
+evaluate only on Spider~1.0.
+
+\paragraph{Neural parsers and intermediate representations.}
+Early neural approaches such as Seq2SQL~\cite{zhong2017seq2sql} and
+SQLNet~\cite{xu2017sqlnet} generated SQL with sequence or sketch-based decoders
+on single-table data. IRNet~\cite{guo2019irnet} introduced SemQL, an intermediate
+representation that abstracts away some SQL surface syntax, and predicted it
+before deterministic conversion to SQL. This is the closest prior idea to our
+planner. RAT-SQL~\cite{wang2020ratsql} and LGESQL~\cite{cao2021lgesql} encode
+the question and schema jointly with relation-aware graph attention to improve
+schema linking. PICARD~\cite{scholak2021picard} constrains decoding so that
+partial outputs remain valid SQL. These systems are trained parsers. Our
+pipeline instead uses pretrained models without fine-tuning and adds
+deterministic components around them.
+
+\paragraph{LLM prompting, decomposition and self-correction.}
+DIN-SQL~\cite{pourreza2023dinsql} decomposes Text-to-SQL into schema linking,
+classification and generation sub-tasks and adds a self-correction step.
+DAIL-SQL~\cite{gao2024dailsql} systematically studies prompt representations and
+example selection for LLM-based Text-to-SQL. MAC-SQL~\cite{wang2025macsql} uses
+cooperating agents for schema selection, question decomposition and
+execution-guided refinement. Outside SQL, Self-Debugging~\cite{chen2024selfdebug}
+shows that execution feedback can help a model repair its own code. The
+LLM-Modulo position~\cite{kambhampati2024llmmodulo} argues that LLM outputs
+should be checked by external verifiers rather than trusted directly. Our design
+follows this view: SQLite execution and deterministic checkers act as verifiers,
+and the LLM is only one of several repair mechanisms.
+
+\paragraph{Models used.}
+SQLCoder-7B-2~\cite{defog2024sqlcoder} is a SQL-specialized model fine-tuned from
+CodeLlama-7B~\cite{roziere2023codellama}. We use it for both generation and
+repair. Qwen2.5-1.5B-Instruct~\cite{qwen2025qwen25} is a small
+instruction-following model that we use only as the planner. Neither model was
+fine-tuned in this project.
+
+\paragraph{Evaluation.}
+Spider reports exact-set-match and execution accuracy. Execution accuracy can
+over-credit a wrong query whose result happens to match on the given database.
+Test-suite evaluation~\cite{zhong2020testsuite} reduces this by running each
+query on many distilled database variants. We use a local execution-accuracy
+implementation (\cref{sec:metrics}) and discuss its limits in
+\cref{sec:limitations}.
+
+We deliberately do not compare our numbers with published leaderboard results.
+The published systems differ in model size, prompting, evaluation scripts and
+data splits, and we did not reproduce them under our evaluator.

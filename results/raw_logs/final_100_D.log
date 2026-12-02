@@ -1,0 +1,966 @@
+Loading defog/sqlcoder-7b-2 onto GPU for evaluation...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/291 [00:00<?, ?it/s]Loading weights:  12%|█▏        | 35/291 [00:00<00:03, 81.22it/s]Loading weights:  15%|█▌        | 44/291 [00:00<00:05, 48.49it/s]Loading weights:  54%|█████▍    | 158/291 [00:00<00:00, 230.11it/s]Loading weights:  71%|███████   | 207/291 [00:01<00:00, 277.83it/s]Loading weights:  88%|████████▊ | 255/291 [00:01<00:00, 287.01it/s]Loading weights: 100%|██████████| 291/291 [00:01<00:00, 241.71it/s]
+SQL model loaded successfully!
+Loading planner model Qwen/Qwen2.5-1.5B-Instruct...
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   0%|          | 1/338 [00:01<06:56,  1.23s/it]Loading weights:  47%|████▋     | 159/338 [00:01<00:01, 154.89it/s]Loading weights:  64%|██████▍   | 218/338 [00:01<00:00, 168.01it/s]Loading weights:  77%|███████▋  | 259/338 [00:01<00:00, 165.44it/s]Loading weights:  86%|████████▌ | 290/338 [00:02<00:00, 163.27it/s]Loading weights:  93%|█████████▎| 316/338 [00:02<00:00, 165.68it/s]Loading weights: 100%|██████████| 338/338 [00:02<00:00, 143.03it/s]
+Planner model loaded successfully!
+
+========================================================================
+ Starting Spider Benchmark Evaluation (100 Samples)
+ Experiment: D — + Deterministic repair
+ Planner: Qwen/Qwen2.5-1.5B-Instruct
+ SQL Model: defog/sqlcoder-7b-2
+========================================================================
+
+[1/100] Database: concert_singer
+Question: How many singers do we have?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) AS number_of_singers FROM singer s;
+Gold SQL:      SELECT count(*) FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[2/100] Database: concert_singer
+Question: What is the total number of singers?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(DISTINCT s.Singer_ID) AS total_singers FROM singer s;
+Gold SQL:      SELECT count(*) FROM singer
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[3/100] Database: concert_singer
+Question: Show name, country, age for all singers ordered by age from the oldest to the youngest.
+Predicted SQL: SELECT s.Name, s.Country, s.Age FROM singer s ORDER BY s.Age ASC;
+Gold SQL:      SELECT name ,  country ,  age FROM singer ORDER BY age DESC
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[4/100] Database: concert_singer
+Question: What are the names, countries, and ages for every singer in descending order of age?
+Predicted SQL: SELECT s.Name, s.Country, s.Age FROM singer s ORDER BY s.Age DESC;
+Gold SQL:      SELECT name ,  country ,  age FROM singer ORDER BY age DESC
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[5/100] Database: concert_singer
+Question: What is the average, minimum, and maximum age of all singers from France?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...). | - Semantic coverage failure: question explicitly requests MIN, but TARGET does not contain MIN(...). | - Semantic coverage failure: question explicitly requests MAX, but TARGET does not contain MAX(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...). | - Semantic coverage failure: question explicitly requests MIN, but TARGET does not contain MIN(...). | - Semantic coverage failure: question explicitly requests MAX, but TARGET does not contain MAX(...).
+Predicted SQL: SELECT AVG(s.Age) FROM singer s WHERE s.Country = 'France';
+Gold SQL:      SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=3
+DEBUG PRED RESULT: [(34.5,)]
+DEBUG GOLD RESULT: [(34.5, 25, 43)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[6/100] Database: concert_singer
+Question: What is the average, minimum, and maximum age for all French singers?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...). | - Semantic coverage failure: question explicitly requests MIN, but TARGET does not contain MIN(...). | - Semantic coverage failure: question explicitly requests MAX, but TARGET does not contain MAX(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...). | - Semantic coverage failure: question explicitly requests MIN, but TARGET does not contain MIN(...). | - Semantic coverage failure: question explicitly requests MAX, but TARGET does not contain MAX(...).
+Predicted SQL: SELECT AVG(s.Age) FROM singer s WHERE s.Country LIKE '%French%';
+Gold SQL:      SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=3
+DEBUG PRED RESULT: [(None,)]
+DEBUG GOLD RESULT: [(34.5, 25, 43)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[7/100] Database: concert_singer
+Question: Show the name and the release year of the song by the youngest singer.
+Predicted SQL: SELECT s.Name, s.Song_release_year FROM singer s ORDER BY s.Age ASC LIMIT 1;
+Gold SQL:      SELECT song_name ,  song_release_year FROM singer ORDER BY age LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[8/100] Database: concert_singer
+Question: What are the names and release years for all the songs of the youngest singer?
+Predicted SQL: SELECT s.Name, s.Song_release_year FROM singer s ORDER BY s.Age ASC LIMIT 1;
+Gold SQL:      SELECT song_name ,  song_release_year FROM singer ORDER BY age LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[9/100] Database: concert_singer
+Question: What are all distinct countries where singers above age 20 are from?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+Predicted SQL: SELECT DISTINCT s.Country FROM singer s WHERE s.Age > 20;
+Gold SQL:      SELECT DISTINCT country FROM singer WHERE age  >  20
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[10/100] Database: concert_singer
+Question: What are  the different countries with singers above age 20?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests distinct/different/unique results, but the logical plan does not preserve DISTINCT intent. | - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests distinct/different/unique results, but the logical plan does not preserve DISTINCT intent.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - Semantic coverage failure: question explicitly requests distinct/different/unique results, but the logical plan does not preserve DISTINCT intent.
+Predicted SQL: SELECT DISTINCT s.Country FROM singer s WHERE s.Age > 20;
+Gold SQL:      SELECT DISTINCT country FROM singer WHERE age  >  20
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[11/100] Database: concert_singer
+Question: Show all countries and the number of singers in each country.
+Predicted SQL: SELECT s.Country, COUNT(DISTINCT s.Singer_ID) AS number_of_singers FROM singer s GROUP BY s.Country ORDER BY number_of_singers DESC;
+Gold SQL:      SELECT country ,  count(*) FROM singer GROUP BY country
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[12/100] Database: concert_singer
+Question: How many singers are from each country?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit grouped COUNT
+Predicted SQL: SELECT s.Country, COUNT(*) AS COUNT FROM singer s GROUP BY s.Country ORDER BY COUNT DESC;
+Gold SQL:      SELECT country ,  count(*) FROM singer GROUP BY country
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[13/100] Database: concert_singer
+Question: List all song names by singers above the average age.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: correlated_aggregate_alias
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+Predicted SQL: SELECT DISTINCT s.Song_Name FROM singer s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID WHERE s.Age > (SELECT AVG(Age) FROM singer) ORDER BY s.Song_Name NULLS LAST;
+Gold SQL:      SELECT song_name FROM singer WHERE age  >  (SELECT avg(age) FROM singer)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[14/100] Database: concert_singer
+Question: What are all the song names by singers who are older than average?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: correlated_aggregate_alias
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+Predicted SQL: SELECT DISTINCT s.Song_Name FROM singer s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID WHERE s.Age > (SELECT AVG(Age) FROM singer) ORDER BY s.Song_Name NULLS LAST;
+Gold SQL:      SELECT song_name FROM singer WHERE age  >  (SELECT avg(age) FROM singer)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[15/100] Database: concert_singer
+Question: Show location and name for all stadiums with a capacity between 5000 and 10000.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT s.Location, s.Name FROM stadium s WHERE s.Capacity >= 5000 AND s.Capacity <= 10000 ORDER BY s.Name ASC;
+Gold SQL:      SELECT LOCATION ,  name FROM stadium WHERE capacity BETWEEN 5000 AND 10000
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[16/100] Database: concert_singer
+Question: What are the locations and names of all stations with capacity between 5000 and 10000?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT s.Location, s.Name FROM stadium s WHERE s.Capacity BETWEEN 5000 AND 10000 ORDER BY s.Stadium_ID ASC;
+Gold SQL:      SELECT LOCATION ,  name FROM stadium WHERE capacity BETWEEN 5000 AND 10000
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[17/100] Database: concert_singer
+Question: What is the maximum capacity and the average of all stadiums ?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit aggregate projection: MAX, AVG
+Predicted SQL: SELECT s.Name, MAX(s.Capacity) AS max_capacity, AVG(s.Capacity) AS average_capacity FROM stadium s GROUP BY s.Name ORDER BY max_capacity DESC, average_capacity DESC LIMIT 1;
+Gold SQL:      select max(capacity), average from stadium
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [('Hampden Park', 52500, 52500.0)]
+DEBUG GOLD RESULT: [(52500, 730)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[18/100] Database: concert_singer
+Question: What is the average and maximum capacities for all stadiums ?
+Predicted SQL: SELECT s.Name, AVG(s.Capacity) AS average_capacity, MAX(s.Capacity) AS maximum_capacity FROM stadium s GROUP BY s.Name ORDER BY average_capacity DESC, maximum_capacity DESC;
+Gold SQL:      select avg(capacity) ,  max(capacity) from stadium
+DEBUG COLUMN WIDTH MISMATCH: pred=3, gold=2
+DEBUG PRED RESULT: [('Hampden Park', 52500.0, 52500), ('Somerset Park', 11998.0, 11998), ("Stark's Park", 10104.0, 10104)]
+DEBUG GOLD RESULT: [(10621.666666666666, 52500)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[19/100] Database: concert_singer
+Question: What is the name and capacity for the stadium with highest average attendance?
+Predicted SQL: SELECT s.Name, s.Capacity FROM stadium s ORDER BY s.Capacity DESC LIMIT 1;
+Gold SQL:      SELECT name ,  capacity FROM stadium ORDER BY average DESC LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[20/100] Database: concert_singer
+Question: What is the name and capacity for the stadium with the highest average attendance?
+Predicted SQL: SELECT s.Name FROM stadium s ORDER BY s.Average DESC LIMIT 1;
+Gold SQL:      SELECT name ,  capacity FROM stadium ORDER BY average DESC LIMIT 1
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [("Stark's Park",)]
+DEBUG GOLD RESULT: [("Stark's Park", 10104)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[21/100] Database: concert_singer
+Question: How many concerts are there in year 2014 or 2015?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT COUNT(*) FROM concert WHERE concert.Year IN ('2014', '2015');
+Gold SQL:      SELECT count(*) FROM concert WHERE YEAR  =  2014 OR YEAR  =  2015
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[22/100] Database: concert_singer
+Question: How many concerts occurred in 2014 or 2015?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - GROUP is present without a grouping request in the question. | - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - GROUP is present without a grouping request in the question. | - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT COUNT(*) FROM concert WHERE concert.Year IN ('2014', '2015');
+Gold SQL:      SELECT count(*) FROM concert WHERE YEAR  =  2014 OR YEAR  =  2015
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[23/100] Database: concert_singer
+Question: Show the stadium name and the number of concerts in each stadium.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question.
+Predicted SQL: SELECT COUNT(c.concert_ID) AS number_of_concerts, s.Name FROM stadium AS s JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID GROUP BY s.Name ORDER BY number_of_concerts DESC;
+Gold SQL:      SELECT T2.name ,  count(*) FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id GROUP BY T1.stadium_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[24/100] Database: concert_singer
+Question: For each stadium, how many concerts play there?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - Semantic coverage failure: question explicitly requests a count, but TARGET does not contain COUNT(...). | - Semantic coverage failure: question explicitly requests COUNT for each/per 'stadium', but GROUP is NONE.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit grouped COUNT
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT s.Stadium_ID, COUNT(c.concert_ID) AS concert_count FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID GROUP BY s.Stadium_ID ORDER BY s.Stadium_ID NULLS LAST;
+Gold SQL:      SELECT T2.name ,  count(*) FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id GROUP BY T1.stadium_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[25/100] Database: concert_singer
+Question: Show the stadium name and capacity with most number of concerts in year 2014 or after.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.capacity
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT s.Name, s.Capacity FROM stadium s JOIN concert c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year >= '2014' ORDER BY s.Capacity DESC;
+Gold SQL:      SELECT T2.name ,  T2.capacity FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.year  >=  2014 GROUP BY T2.stadium_id ORDER BY count(*) DESC LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[26/100] Database: concert_singer
+Question: What is the name and capacity of the stadium with the most concerts after 2013 ?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - GROUP is present without a grouping request in the question. | - HAVING is present without a matching grouping or aggregate request. | - FILTERS references unknown column 'stadium.HigherThan'. Table 'stadium' does not contain column 'HigherThan'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - GROUP is present without a grouping request in the question. | - HAVING is present without a matching grouping or aggregate request. | - FILTERS references unknown column 'stadium.HigherThan'. Table 'stadium' does not contain column 'HigherThan'.
+Predicted SQL: SELECT s.Name FROM stadium s JOIN (SELECT c.Stadium_ID, COUNT(*) AS Concert_Count FROM concert c WHERE c.Year >= '2014' GROUP BY c.Stadium_ID) AS c ON s.Stadium_ID = c.Stadium_ID ORDER BY c.Concert_Count DESC LIMIT 1;
+Gold SQL:      select t2.name ,  t2.capacity from concert as t1 join stadium as t2 on t1.stadium_id  =  t2.stadium_id where t1.year  >  2013 group by t2.stadium_id order by count(*) desc limit 1
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [('Somerset Park',)]
+DEBUG GOLD RESULT: [('Somerset Park', 11998)]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[27/100] Database: concert_singer
+Question: Which year has most number of concerts?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(*) AS number_of_concerts FROM concert c GROUP BY c.Year ORDER BY number_of_concerts DESC LIMIT 1;
+Gold SQL:      SELECT YEAR FROM concert GROUP BY YEAR ORDER BY count(*) DESC LIMIT 1
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[28/100] Database: concert_singer
+Question: What is the year that had the most concerts?
+Predicted SQL: SELECT c.Year FROM concert c GROUP BY c.Year ORDER BY COUNT(c.concert_ID) DESC LIMIT 1;
+Gold SQL:      SELECT YEAR FROM concert GROUP BY YEAR ORDER BY count(*) DESC LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[29/100] Database: concert_singer
+Question: Show the stadium names without any concert.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.Name FROM stadium AS s LEFT JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Stadium_ID IS NULL ORDER BY s.Name NULLS LAST;
+Gold SQL:      SELECT name FROM stadium WHERE stadium_id NOT IN (SELECT stadium_id FROM concert)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[30/100] Database: concert_singer
+Question: What are the names of the stadiums without any concerts?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT s.Name FROM stadium s WHERE NOT s.Stadium_ID IN (SELECT c.Stadium_ID FROM concert c) ORDER BY s.Stadium_ID ASC;
+Gold SQL:      SELECT name FROM stadium WHERE stadium_id NOT IN (SELECT stadium_id FROM concert)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[31/100] Database: concert_singer
+Question: Show countries where a singer above age 40 and a singer below 30 are from.
+Predicted SQL: SELECT DISTINCT s1.Country FROM singer s1 JOIN singer AS s2 ON s1.Age > 40 AND s2.Age < 30;
+Gold SQL:      SELECT country FROM singer WHERE age  >  40 INTERSECT SELECT country FROM singer WHERE age  <  30
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[32/100] Database: concert_singer
+Question: Show names for all stadiums except for stadiums having a concert in year 2014.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question. | - FILTERS references unknown column 'stadium.HigherThan'. Table 'stadium' does not contain column 'HigherThan'.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question. | - FILTERS references unknown column 'stadium.Year'. Table 'stadium' does not contain column 'Year'.
+Predicted SQL: SELECT DISTINCT s.Name FROM stadium AS s JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year <> '2014' ORDER BY s.Average DESC LIMIT 1;
+Gold SQL:      SELECT name FROM stadium EXCEPT SELECT T2.name FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.year  =  2014
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[33/100] Database: concert_singer
+Question: What are the names of all stadiums that did not have a concert in 2014?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - FILTERS references unknown column 'stadium.HigherThan'. Table 'stadium' does not contain column 'HigherThan'. | - FILTERS references unknown column 'stadium.LowerThan'. Table 'stadium' does not contain column 'LowerThan'.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question. | - FILTERS references unknown column 'stadium.Year'. Table 'stadium' does not contain column 'Year'.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.Year
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.Name FROM stadium AS s JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year <> 2014;
+Gold SQL:      SELECT name FROM stadium EXCEPT SELECT T2.name FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.year  =  2014
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[34/100] Database: concert_singer
+Question: Show the name and theme for all concerts and the number of singers in each concert.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT c.concert_Name, c.Theme, COUNT(s.Singer_ID) AS num_singers FROM concert c JOIN singer_in_concert AS sic ON c.concert_ID = sic.concert_ID JOIN singer AS s ON sic.Singer_ID = s.Singer_ID GROUP BY c.concert_Name, c.Theme ORDER BY c.concert_Name NULLS LAST;
+Gold SQL:      SELECT T2.concert_name ,  T2.theme ,  count(*) FROM singer_in_concert AS T1 JOIN concert AS T2 ON T1.concert_id  =  T2.concert_id GROUP BY T2.concert_id
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[35/100] Database: concert_singer
+Question: What are the names , themes , and number of singers for every concert ?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT c.concert_Name, c.Theme, COUNT(s.Singer_ID) AS num_singers FROM concert c JOIN singer_in_concert AS sic ON c.concert_ID = sic.concert_ID JOIN singer AS s ON sic.Singer_ID = s.Singer_ID GROUP BY c.concert_Name, c.Theme ORDER BY c.concert_Name NULLS LAST;
+Gold SQL:      select t2.concert_name ,  t2.theme ,  count(*) from singer_in_concert as t1 join concert as t2 on t1.concert_id  =  t2.concert_id group by t2.concert_id
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[36/100] Database: concert_singer
+Question: List singer names and number of concerts for each singer.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question.
+Predicted SQL: SELECT COUNT(c.concert_ID) AS num_concerts, s.Name FROM singer AS s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID JOIN concert AS c ON sic.concert_ID = c.concert_ID GROUP BY s.Name ORDER BY num_concerts DESC;
+Gold SQL:      SELECT T2.name ,  count(*) FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id GROUP BY T2.singer_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[37/100] Database: concert_singer
+Question: What are the names of the singers and number of concerts for each person?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT COUNT(c.concert_ID) AS num_concerts, s.Name FROM singer AS s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID JOIN concert AS c ON sic.concert_ID = c.concert_ID GROUP BY s.Name ORDER BY num_concerts DESC;
+Gold SQL:      SELECT T2.name ,  count(*) FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id GROUP BY T2.singer_id
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[38/100] Database: concert_singer
+Question: List all singer names in concerts in year 2014.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT DISTINCT s.Name FROM singer AS s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID JOIN concert AS c ON sic.concert_ID = c.concert_ID WHERE c.Year = '2014' ORDER BY s.Name ASC;
+Gold SQL:      SELECT T2.name FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id JOIN concert AS T3 ON T1.concert_id  =  T3.concert_id WHERE T3.year  =  2014
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[39/100] Database: concert_singer
+Question: What are the names of the singers who performed in a concert in 2014?
+Predicted SQL: SELECT DISTINCT s.Name FROM singer AS s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID JOIN concert AS c ON sic.concert_ID = c.concert_ID WHERE c.Year = '2014';
+Gold SQL:      SELECT T2.name FROM singer_in_concert AS T1 JOIN singer AS T2 ON T1.singer_id  =  T2.singer_id JOIN concert AS T3 ON T1.concert_id  =  T3.concert_id WHERE T3.year  =  2014
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[40/100] Database: concert_singer
+Question: what is the name and nation of the singer who have a song having 'Hey' in its name?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+Predicted SQL: SELECT s.Name, s.Country FROM singer s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID WHERE s.Song_Name LIKE '%Hey%' GROUP BY s.Name, s.Country;
+Gold SQL:      SELECT name ,  country FROM singer WHERE song_name LIKE '%Hey%'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[41/100] Database: concert_singer
+Question: What is the name and country of origin of every singer who has a song with the word 'Hey' in its title?
+WARNING:sql_p_work.orchestrator:semantic mismatch: The SQL joins singer_in_concert even though the question does not require concert/performance information. Remove the unnecessary join.
+Predicted SQL: SELECT DISTINCT s.Name, s.Country FROM singer AS s JOIN singer_in_concert AS sic ON s.Singer_ID = sic.Singer_ID WHERE s.Song_Name LIKE '%Hey%' ORDER BY s.Name NULLS LAST;
+Gold SQL:      SELECT name ,  country FROM singer WHERE song_name LIKE '%Hey%'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[42/100] Database: concert_singer
+Question: Find the name and location of the stadiums which some concerts happened in the years of both 2014 and 2015.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT s.Name AS Stadium_Name, s.Location FROM stadium s JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2014' GROUP BY s.Name, s.Location INTERSECT SELECT s.Name AS Stadium_Name, s.Location FROM stadium s JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2015' GROUP BY s.Name, s.Location;
+Gold SQL:      SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2014 INTERSECT SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2015
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=1, llm=0
+------------------------------------------------------------------------
+[43/100] Database: concert_singer
+Question: What are the names and locations of the stadiums that had concerts that occurred in both 2014 and 2015?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: both_to_intersect
+Predicted SQL: SELECT s.Name AS Stadium_Name, s.Location AS Stadium_Location FROM stadium s JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2014' GROUP BY s.Name, s.Location INTERSECT SELECT s.Name AS Stadium_Name, s.Location AS Stadium_Location FROM stadium s JOIN concert AS c ON s.Stadium_ID = c.Stadium_ID WHERE c.Year = '2015' GROUP BY s.Name, s.Location;
+Gold SQL:      SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2014 INTERSECT SELECT T2.name ,  T2.location FROM concert AS T1 JOIN stadium AS T2 ON T1.stadium_id  =  T2.stadium_id WHERE T1.Year  =  2015
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=1, llm=0
+------------------------------------------------------------------------
+[44/100] Database: concert_singer
+Question: Find the number of concerts happened in the stadium with the highest capacity .
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(*) FROM concert c JOIN stadium AS s ON c.Stadium_ID = s.Stadium_ID WHERE s.Capacity = (SELECT MAX(Capacity) FROM stadium);
+Gold SQL:      select count(*) from concert where stadium_id = (select stadium_id from stadium order by capacity desc limit 1)
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[45/100] Database: concert_singer
+Question: What are the number of concerts that occurred in the stadium with the largest capacity ?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(*) FROM concert c JOIN stadium AS s ON c.Stadium_ID = s.Stadium_ID ORDER BY s.Capacity DESC LIMIT 1;
+Gold SQL:      select count(*) from concert where stadium_id = (select stadium_id from stadium order by capacity desc limit 1)
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[46/100] Database: pets_1
+Question: Find the number of pets whose weight is heavier than 10.
+Predicted SQL: SELECT COUNT(p.PetID) FROM pets p WHERE p.weight > 10;
+Gold SQL:      SELECT count(*) FROM pets WHERE weight  >  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[47/100] Database: pets_1
+Question: How many pets have a greater weight than 10?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(*) FROM Pets p WHERE p.weight > 10;
+Gold SQL:      SELECT count(*) FROM pets WHERE weight  >  10
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[48/100] Database: pets_1
+Question: Find the weight of the youngest dog.
+Predicted SQL: SELECT MIN(p.weight) AS min_weight FROM Pets p WHERE p.PetType = 'dog';
+Gold SQL:      SELECT weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[49/100] Database: pets_1
+Question: How much does the youngest dog weigh?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Simple TARGET values must be qualified as table.column references.
+Predicted SQL: SELECT MIN(p.weight) AS youngest_dog_weight FROM Pets p;
+Gold SQL:      SELECT weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[50/100] Database: pets_1
+Question: Find the maximum weight for each type of pet. List the maximum weight and pet type.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit aggregate projection: MAX
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references qualified columns but TABLES is NONE.
+Predicted SQL: SELECT MAX(p.weight) AS max_weight, p.PetType FROM Pets AS p GROUP BY p.PetType ORDER BY max_weight DESC;
+Gold SQL:      SELECT max(weight) ,  petType FROM pets GROUP BY petType
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[51/100] Database: pets_1
+Question: List the maximum weight and type for each type of pet.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit aggregate projection: MAX
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references qualified columns but TABLES is NONE.
+Predicted SQL: SELECT MAX(p.weight) AS max_weight, p.PetType FROM Pets AS p GROUP BY p.PetType ORDER BY max_weight DESC;
+Gold SQL:      SELECT max(weight) ,  petType FROM pets GROUP BY petType
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[52/100] Database: pets_1
+Question: Find number of pets owned by students who are older than 20.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown table or alias 'T1' in 'T1.StuID'. | - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown table or alias 'T1' in 'T1.StuID'. | - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+Predicted SQL: SELECT COUNT(DISTINCT h.PetID) AS number_of_pets FROM has_pet h JOIN student s ON h.StuID = s.StuID WHERE s.Age > 20;
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.age  >  20
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[53/100] Database: pets_1
+Question: How many pets are owned by students that have an age greater than 20?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown table or alias 'T1' in 'T1.PetID'. | - FILTERS references unknown table or alias 'T1' in 'T1.Student'.
+Predicted SQL: SELECT COUNT(Pets.PetID) FROM Has_Pet JOIN Student ON Has_Pet.StuID = Student.StuID JOIN Pets ON Has_Pet.PetID = Pets.PetID WHERE Student.Age > 20;
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.age  >  20
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[54/100] Database: pets_1
+Question: Find the number of dog pets that are raised by female students (with sex F).
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown table or alias 'T1' in 'T1.PetID'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown table or alias 'T1' in 'T1.PetID'. | - FILTERS references unknown table or alias 'T1' in 'T1.StuID'. | - FILTERS references unknown table or alias 'S' in 'S.StuID'. | - FILTERS references unknown table or alias 'T1' in 'T1.PetID'. | - FILTERS references unknown table or alias 'P' in 'P.PetID'. | - FILTERS references unknown table or alias 'T1' in 'T1.Sex'.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - FILTERS references unknown table or alias 'T1' in 'T1.StuID'. | - FILTERS references unknown table or alias 'S' in 'S.StuID'. | - FILTERS references unknown table or alias 'T1' in 'T1.PetID'. | - FILTERS references unknown table or alias 'P' in 'P.PetID'. | - FILTERS references unknown table or alias 'T1' in 'T1.Sex'.
+Predicted SQL: SELECT COUNT(DISTINCT p.PetID) AS number_of_pets FROM has_pet t1 JOIN student s ON t1.StuID = s.StuID JOIN pets p ON t1.PetID = p.PetID WHERE p.PetType = 'dog' AND s.Sex = 'F';
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T2.petid  =  T3.petid WHERE T1.sex  =  'F' AND T3.pettype  =  'dog'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[55/100] Database: pets_1
+Question: How many dog pets are raised by female students?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown table or alias 'T1' in 'T1.PetID'. | - JOINS references unknown table or alias 'T1' in 'T1.PetID'. | - JOINS references unknown table or alias 'PET' in 'PET.PetID'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request.
+Predicted SQL: SELECT COUNT(DISTINCT CASE WHEN Pets.PetType = 'Dog' THEN Pets.PetID ELSE NULL END) AS number_of_dogs FROM Has_Pet JOIN Student ON Has_Pet.StuID = Student.StuID JOIN Pets ON Has_Pet.PetID = Pets.PetID WHERE Student.Sex = 'F';
+Gold SQL:      SELECT count(*) FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T2.petid  =  T3.petid WHERE T1.sex  =  'F' AND T3.pettype  =  'dog'
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[56/100] Database: pets_1
+Question: Find the number of distinct type of pets.
+Predicted SQL: SELECT COUNT(DISTINCT p.PetType) FROM Pets p;
+Gold SQL:      SELECT count(DISTINCT pettype) FROM pets
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[57/100] Database: pets_1
+Question: How many different types of pet are there?
+Predicted SQL: SELECT COUNT(DISTINCT p.PetType) AS number_of_pet_types FROM pets p;
+Gold SQL:      SELECT count(DISTINCT pettype) FROM pets
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[58/100] Database: pets_1
+Question: Find the first name of students who have cat or dog pet.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'student.FirstName'. Table 'Student' does not contain column 'FirstName'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'. | - FILTERS references unknown column 'Student.Pets'. Table 'Student' does not contain column 'Pets'.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - GROUP is present without a grouping request in the question. | - HAVING is present without a matching grouping or aggregate request. | - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'. | - FILTERS references unknown column 'Student.Pets'. Table 'Student' does not contain column 'Pets'.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.first_name
+Predicted SQL: SELECT s.first_name FROM student s JOIN has_pet hp ON s.StuID = hp.StuID JOIN pets p ON hp.PetID = p.PetID WHERE p.PetType IN ('cat', 'dog') GROUP BY s.first_name HAVING COUNT(s.StuID) > 0;
+Gold SQL:      SELECT DISTINCT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat' OR T3.pettype  =  'dog'
+--> Result: FAILED (Prediction execution error: no such column: s.first_name)
+------------------------------------------------------------------------
+[59/100] Database: pets_1
+Question: What are the first names of every student who has a cat or dog as a pet?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - ORDER references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - TARGET references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - ORDER references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.first_name
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.first_name
+Predicted SQL: SELECT DISTINCT s.first_name FROM student s JOIN has_pet AS hp ON s.StuID = hp.StuID JOIN pets AS p ON hp.PetID = p.PetID WHERE p.PetType IN ('cat', 'dog') ORDER BY s.first_name NULLS LAST;
+Gold SQL:      SELECT DISTINCT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat' OR T3.pettype  =  'dog'
+--> Result: FAILED (Prediction execution error: no such column: s.first_name)
+------------------------------------------------------------------------
+[60/100] Database: pets_1
+Question: Find the first name of students who have both cat and dog pets .
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'student.FirstName'. Table 'Student' does not contain column 'FirstName'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:execution error: ORDER BY clause should come after INTERSECT not before
+Predicted SQL: SELECT s.first_name FROM student s JOIN has_pet hp ON s.StuID = hp.StuID JOIN pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat' GROUP BY s.first_name HAVING COUNT(DISTINCT p.PetType) = 2 ORDER BY s.first_name NULLS LAST INTERSECT SELECT s.first_name FROM student s JOIN has_pet hp ON s.StuID = hp.StuID JOIN pets p ON hp.PetID = p.PetID WHERE p.PetType = 'dog' GROUP BY s.first_name HAVING COUNT(DISTINCT p.PetType) = 2 ORDER BY s.first_name NULLS LAST;
+Gold SQL:      select t1.fname from student as t1 join has_pet as t2 on t1.stuid  =  t2.stuid join pets as t3 on t3.petid  =  t2.petid where t3.pettype  =  'cat' intersect select t1.fname from student as t1 join has_pet as t2 on t1.stuid  =  t2.stuid join pets as t3 on t3.petid  =  t2.petid where t3.pettype  =  'dog'
+--> Result: FAILED (Prediction execution error: ORDER BY clause should come after INTERSECT not before)
+------------------------------------------------------------------------
+[61/100] Database: pets_1
+Question: What are the students' first names who have both cats and dogs as pets?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'student.FirstName'. Table 'Student' does not contain column 'FirstName'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'. | - FILTERS references unknown table or alias 'H' in 'H.Has_Pet'. | - FILTERS references unknown table or alias 'H' in 'H.PetID'. | - FILTERS references unknown table or alias 'P' in 'P.PetID'. | - FILTERS references unknown table or alias 'P' in 'P.PetType'. | - HAVING references unknown table or alias 'H' in 'H.Has_Pet'.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - GROUP is present without a grouping request in the question. | - HAVING is present without a matching grouping or aggregate request. | - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'. | - FILTERS references unknown table or alias 'H' in 'H.Has_Pet'. | - FILTERS references unknown table or alias 'H' in 'H.PetID'. | - FILTERS references unknown table or alias 'P' in 'P.PetID'. | - FILTERS references unknown table or alias 'P' in 'P.PetType'. | - GROUP references unknown table or alias 'H' in 'H.Has_Pet'. | - HAVING references unknown table or alias 'H' in 'H.Has_Pet'.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: both_to_intersect
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.FirstName
+Predicted SQL: SELECT DISTINCT s.FirstName FROM Student s JOIN Has_Pet AS h ON s.StuID = h.StuID JOIN Pets AS p ON h.PetID = p.PetID WHERE p.PetType = 'Cat' GROUP BY s.FirstName HAVING COUNT(DISTINCT h.StuID) > 0 INTERSECT SELECT DISTINCT s.FirstName FROM Student s JOIN Has_Pet AS h ON s.StuID = h.StuID JOIN Pets AS p ON h.PetID = p.PetID WHERE p.PetType = 'Dog' GROUP BY s.FirstName HAVING COUNT(DISTINCT h.StuID) > 0;
+Gold SQL:      SELECT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat' INTERSECT SELECT T1.Fname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'dog'
+--> Result: FAILED (Prediction execution error: no such column: s.FirstName)
+------------------------------------------------------------------------
+[62/100] Database: pets_1
+Question: Find the major and age of students who do not have a cat pet.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.Major, s.Age FROM Student AS s LEFT JOIN Has_Pet AS hp ON s.StuID = hp.StuID AND hp.PetID = (SELECT PetID FROM pets WHERE pettype = 'cat') WHERE hp.StuID IS NULL;
+Gold SQL:      SELECT major ,  age FROM student WHERE stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[63/100] Database: pets_1
+Question: What major is every student who does not own a cat as a pet, and also how old are they?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question. | - JOINS references unknown column 'HAS_PET.STUDENT_ID'. Table 'Has_Pet' does not contain column 'STUDENT_ID'. | - JOINS references unknown column 'STUDENT.STUDENT_ID'. Table 'Student' does not contain column 'STUDENT_ID'.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: entity_negation
+WARNING:sql_p_work.orchestrator:schema error: no such column: hp.student_id
+Predicted SQL: SELECT DISTINCT s.Major, s.Age FROM student s WHERE s.student_id NOT IN (SELECT hp.student_id FROM has_pet hp JOIN pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT major ,  age FROM student WHERE stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+--> Result: FAILED (Prediction execution error: no such column: hp.student_id)
+------------------------------------------------------------------------
+[64/100] Database: pets_1
+Question: Find the id of students who do not have a cat pet.
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT DISTINCT s.StuID FROM Student AS s LEFT JOIN Has_Pet AS hp ON s.StuID = hp.StuID AND hp.PetID = (SELECT PetID FROM Pets WHERE PetType = 'cat') WHERE hp.StuID IS NULL;
+Gold SQL:      SELECT stuid FROM student EXCEPT SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat'
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[65/100] Database: pets_1
+Question: What are the ids of the students who do not own cats as pets?
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: entity_negation
+WARNING:sql_p_work.orchestrator:Protected deterministic semantic repair: entity_negation
+Predicted SQL: SELECT DISTINCT s.StuID FROM student s WHERE s.StuID NOT IN (SELECT h.StuID FROM has_pet h JOIN pets p ON h.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT stuid FROM student EXCEPT SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=0, deterministic=1, llm=0
+------------------------------------------------------------------------
+[66/100] Database: pets_1
+Question: Find the first name and age of students who have a dog but do not have a cat as a pet.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'student.FirstName'. Table 'Student' does not contain column 'FirstName'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'. | - FILTERS references unknown column 'STUDENT.PETID'. Table 'Student' does not contain column 'PETID'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - TARGET references unknown column 'Student.FirstName'. Table 'Student' does not contain column 'FirstName'. | - FILTERS references unknown column 'STUDENT.PETID'. Table 'Student' does not contain column 'PETID'.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: entity_negation
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.first_name
+Predicted SQL: SELECT DISTINCT s.first_name, s.Age FROM student s WHERE s.StuID NOT IN (SELECT hp.StuID FROM has_pet hp JOIN pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'dog' AND T1.stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+--> Result: FAILED (Prediction execution error: no such column: s.first_name)
+------------------------------------------------------------------------
+[67/100] Database: pets_1
+Question: What is the first name of every student who has a dog but does not have a cat?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - FILTERS references unknown column 'STUDENT.Pets'. Table 'Student' does not contain column 'Pets'. | - FILTERS references unknown table or alias 'PET' in 'PET.PetID'. | - FILTERS references unknown table or alias 'PET' in 'PET.PetType'. | - ORDER references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - TARGET references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - FILTERS references unknown column 'STUDENT.Pets'. Table 'Student' does not contain column 'Pets'. | - FILTERS references unknown table or alias 'PET' in 'PET.PetID'. | - FILTERS references unknown table or alias 'PET' in 'PET.PetType'. | - ORDER references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'.
+WARNING:sql_p_work.orchestrator:Applied deterministic semantic repair: entity_negation
+WARNING:sql_p_work.orchestrator:schema error: no such table: pet
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.first_name
+Predicted SQL: SELECT DISTINCT s.first_name FROM student s WHERE s.StuID NOT IN (SELECT hp.StuID FROM has_pet hp JOIN Pets p ON hp.PetID = p.PetID WHERE p.PetType = 'cat');
+Gold SQL:      SELECT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'dog' AND T1.stuid NOT IN (SELECT T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pettype  =  'cat')
+--> Result: FAILED (Prediction execution error: no such column: s.first_name)
+------------------------------------------------------------------------
+[68/100] Database: pets_1
+Question: Find the type and weight of the youngest pet.
+Predicted SQL: SELECT p.PetType, p.weight FROM Pets p ORDER BY p.pet_age ASC LIMIT 1;
+Gold SQL:      SELECT pettype ,  weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[69/100] Database: pets_1
+Question: What type of pet is the youngest animal, and how much does it weigh?
+Predicted SQL: SELECT p.PetType, p.weight FROM pets p ORDER BY p.weight ASC LIMIT 1;
+Gold SQL:      SELECT pettype ,  weight FROM pets ORDER BY pet_age LIMIT 1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[70/100] Database: pets_1
+Question: Find the id and weight of all pets whose age is older than 1.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - FILTERS references unknown column 'Pets.age'. Table 'Pets' does not contain column 'age'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question. | - FILTERS references unknown column 'Pets.age'. Table 'Pets' does not contain column 'age'.
+Predicted SQL: SELECT DISTINCT p.PetID, p.weight FROM pets AS p JOIN has_pet AS h ON p.PetID = h.PetID WHERE p.pet_age > 1;
+Gold SQL:      SELECT petid ,  weight FROM pets WHERE pet_age  >  1
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[71/100] Database: pets_1
+Question: What is the id and weight of every pet who is older than 1?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - Semantic coverage failure: question contains an explicit numeric filter, but both FILTERS and HAVING are NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT p.PetID, p.weight FROM pets p WHERE p.pet_age > 1;
+Gold SQL:      SELECT petid ,  weight FROM pets WHERE pet_age  >  1
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[72/100] Database: pets_1
+Question: Find the average and maximum age for each type of pet.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit aggregate projection: AVG, MAX
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Unknown table 'Students'. It does not exist in the schema. | - TARGET references unknown column 'Pets.age'. Table 'Pets' does not contain column 'age'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'Pets.age'. Table 'Pets' does not contain column 'age'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - TARGET references unknown column 'Pets.age'. Table 'Pets' does not contain column 'age'.
+Predicted SQL: SELECT AVG(p.pet_age) AS average_age, MAX(p.pet_age) AS maximum_age, p.PetType FROM Pets AS p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(pet_age) ,  max(pet_age) ,  pettype FROM pets GROUP BY pettype
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[73/100] Database: pets_1
+Question: What is the average and maximum age for each pet type?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit aggregate projection: AVG, MAX
+Predicted SQL: SELECT AVG(p.pet_age) AS average_age, MAX(p.pet_age) AS maximum_age, p.PetType FROM Pets AS p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(pet_age) ,  max(pet_age) ,  pettype FROM pets GROUP BY pettype
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[74/100] Database: pets_1
+Question: Find the average weight for each pet type.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit aggregate projection: AVG
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question. | - LIMIT is present without a limit or ranking request in the question. | - TABLES is not in the required table-list format. | - SET_OPERATION must be one of NONE, INTERSECT, UNION, EXCEPT. | - LIMIT must be an integer or NONE.
+Predicted SQL: SELECT AVG(p.weight) AS average_weight FROM Pets p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(weight) ,  pettype FROM pets GROUP BY pettype
+DEBUG COLUMN WIDTH MISMATCH: pred=1, gold=2
+DEBUG PRED RESULT: [(12.0,), (11.350000000000001,)]
+DEBUG GOLD RESULT: [(12.0, 'cat'), (11.350000000000001, 'dog')]
+--> Result: FAILED (Output column count mismatch.)
+------------------------------------------------------------------------
+[75/100] Database: pets_1
+Question: What is the average weight for each type of pet?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit aggregate projection: AVG
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references qualified columns but TABLES is NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references qualified columns but TABLES is NONE.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - TARGET references qualified columns but TABLES is NONE.
+Predicted SQL: SELECT AVG(p.weight) AS average_weight, p.PetType FROM Pets AS p GROUP BY p.PetType;
+Gold SQL:      SELECT avg(weight) ,  pettype FROM pets GROUP BY pettype
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[76/100] Database: pets_1
+Question: Find the first name and age of students who have a pet.
+Predicted SQL: SELECT DISTINCT s.Fname, s.Age FROM student AS s JOIN has_pet AS h ON s.StuID = h.StuID JOIN pets AS p ON h.PetID = p.PetID;
+Gold SQL:      SELECT DISTINCT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[77/100] Database: pets_1
+Question: What are the different first names and ages of the students who do have pets?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests distinct/different/unique results, but the logical plan does not preserve DISTINCT intent.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests distinct/different/unique results, but the logical plan does not preserve DISTINCT intent.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - GROUP is present without a grouping request in the question. | - HAVING is present without a matching grouping or aggregate request. | - JOINS references unknown table or alias 'h2' in 'h2.PetID'. | - HAVING references unknown table or alias 'h2' in 'h2.PetID'. | - Semantic coverage failure: question explicitly requests distinct/different/unique results, but the logical plan does not preserve DISTINCT intent.
+Predicted SQL: SELECT DISTINCT s.Fname, s.Age FROM student s JOIN has_pet AS h ON s.StuID = h.StuID ORDER BY s.Fname ASC, s.Age ASC;
+Gold SQL:      SELECT DISTINCT T1.fname ,  T1.age FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[78/100] Database: pets_1
+Question: Find the id of the pet owned by student whose last name is ‘Smith’.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Unknown table 'Students'. It does not exist in the schema. | - JOINS references unknown table or alias 'Students' in 'Students.StuID'. | - FILTERS references unknown table or alias 'Students' in 'Students.LName'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - Unknown table 'Students'. It does not exist in the schema. | - JOINS references unknown table or alias 'Students' in 'Students.StuID'. | - FILTERS references unknown table or alias 'Students' in 'Students.LName'.
+WARNING:sql_p_work.orchestrator:schema error: no such table: students
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT hp.PetID FROM has_pet hp JOIN Student AS s ON hp.StuID = s.StuID WHERE s.LName = 'Smith' ORDER BY hp.StuID NULLS LAST;
+Gold SQL:      SELECT T2.petid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.Lname  =  'Smith'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=1, llm=0
+------------------------------------------------------------------------
+[79/100] Database: pets_1
+Question: What is the id of the pet owned by the student whose last name is 'Smith'?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Unknown table 'Students'. It does not exist in the schema. | - JOINS references unknown table or alias 'Students' in 'Students.StuID'. | - FILTERS references unknown table or alias 'Students' in 'Students.LName'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - Unknown table 'Students'. It does not exist in the schema. | - JOINS references unknown table or alias 'Students' in 'Students.StuID'. | - FILTERS references unknown table or alias 'Students' in 'Students.LName'.
+WARNING:sql_p_work.orchestrator:schema error: no such table: students
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT hp.PetID FROM has_pet hp JOIN Student AS s ON hp.StuID = s.StuID WHERE s.LName = 'Smith' ORDER BY hp.StuID NULLS LAST;
+Gold SQL:      SELECT T2.petid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid WHERE T1.Lname  =  'Smith'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=1, llm=0
+------------------------------------------------------------------------
+[80/100] Database: pets_1
+Question: Find the number of pets for each student who has any pet and student id.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - TARGET references unknown table or alias 'T1' in 'T1.StuID'. | - TARGET references unknown table or alias 'T1' in 'T1.Student'. | - TARGET references unknown table or alias 'T2' in 'T2.StuID'. | - TARGET references unknown table or alias 'T2' in 'T2.PetID'. | - TARGET references unknown table or alias 'T3' in 'T3.PetID'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question. | - TARGET references unknown table or alias 'T1' in 'T1.StuID'. | - TARGET references unknown table or alias 'T1' in 'T1.Student'. | - TARGET references unknown table or alias 'T2' in 'T2.StuID'. | - TARGET references unknown table or alias 'T2' in 'T2.PetID'. | - TARGET references unknown table or alias 'T3' in 'T3.PetID'.
+Predicted SQL: SELECT COUNT(h.PetID) AS num_pets, s.StuID FROM student AS s JOIN has_pet AS h ON s.StuID = h.StuID GROUP BY s.StuID ORDER BY num_pets DESC;
+Gold SQL:      SELECT count(*) ,  T1.stuid FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid GROUP BY T1.stuid
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=0, llm=0
+------------------------------------------------------------------------
+[81/100] Database: pets_1
+Question: For students who have pets , how many pets does each student have ? list their ids instead of names .
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - Unknown table 'PET'. It does not exist in the schema. | - JOINS references unknown table or alias 'PET' in 'PET.PetID'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question. | - Unknown table 'PET'. It does not exist in the schema. | - JOINS references unknown table or alias 'PET' in 'PET.PetID'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question. | - Unknown table 'PET'. It does not exist in the schema. | - JOINS references unknown table or alias 'PET' in 'PET.PetID'.
+WARNING:sql_p_work.orchestrator:schema error: no such table: pet
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT s.StuID, COUNT(p.PetID) AS pet_count FROM student s JOIN has_pet h ON s.StuID = h.StuID JOIN Pets p ON h.PetID = p.PetID GROUP BY s.StuID ORDER BY pet_count DESC NULLS LAST;
+Gold SQL:      select count(*) ,  t1.stuid from student as t1 join has_pet as t2 on t1.stuid  =  t2.stuid group by t1.stuid
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[82/100] Database: pets_1
+Question: Find the first name and gender of student who have more than one pet.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - TARGET references unknown column 'STUDENT.Gender'. Table 'Student' does not contain column 'Gender'. | - ORDER references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - ORDER references unknown column 'STUDENT.Gender'. Table 'Student' does not contain column 'Gender'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - TARGET references unknown column 'STUDENT.Gender'. Table 'Student' does not contain column 'Gender'. | - ORDER references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - ORDER references unknown column 'STUDENT.Gender'. Table 'Student' does not contain column 'Gender'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - TARGET references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - TARGET references unknown column 'STUDENT.Gender'. Table 'Student' does not contain column 'Gender'. | - ORDER references unknown column 'STUDENT.First_Name'. Table 'Student' does not contain column 'First_Name'. | - ORDER references unknown column 'STUDENT.Gender'. Table 'Student' does not contain column 'Gender'.
+WARNING:sql_p_work.orchestrator:schema error: no such column: s.first_name
+Predicted SQL: SELECT s.first_name, s.gender FROM student s JOIN has_pet AS h ON s.StuID = h.StuID GROUP BY s.first_name, s.gender HAVING COUNT(h.PetID) > 1;
+Gold SQL:      SELECT T1.fname ,  T1.sex FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid GROUP BY T1.stuid HAVING count(*)  >  1
+--> Result: FAILED (Prediction execution error: no such column: s.first_name)
+------------------------------------------------------------------------
+[83/100] Database: pets_1
+Question: What is the first name and gender of the all the students who have more than one pet?
+Predicted SQL: SELECT s.Fname, s.Sex FROM Student s JOIN Has_Pet AS hp ON s.StuID = hp.StuID GROUP BY s.Fname, s.Sex HAVING COUNT(hp.PetID) > 1;
+Gold SQL:      SELECT T1.fname ,  T1.sex FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid GROUP BY T1.stuid HAVING count(*)  >  1
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[84/100] Database: pets_1
+Question: Find the last name of the student who has a cat that is age 3.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - LIMIT is present without a limit or ranking request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - LIMIT is present without a limit or ranking request in the question. | - FILTERS references unknown column 'PETS.age'. Table 'Pets' does not contain column 'age'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - LIMIT is present without a limit or ranking request in the question. | - FILTERS references unknown column 'PETS.age'. Table 'Pets' does not contain column 'age'.
+Predicted SQL: SELECT DISTINCT s.LName FROM student AS s JOIN has_pet AS hp ON s.StuID = hp.StuID JOIN pets AS p ON hp.PetID = p.PetID WHERE p.PetType = 'cat' AND p.pet_age = 3 ORDER BY s.LName DESC LIMIT 1;
+Gold SQL:      SELECT T1.lname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pet_age  =  3 AND T3.pettype  =  'cat'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[85/100] Database: pets_1
+Question: What is the last name of the student who has a cat that is 3 years old?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - LIMIT is present without a limit or ranking request in the question.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - LIMIT is present without a limit or ranking request in the question.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - LIMIT is present without a limit or ranking request in the question. | - Unknown table 'PET'. It does not exist in the schema. | - JOINS references unknown table or alias 'PET' in 'PET.PETID'.
+WARNING:sql_p_work.orchestrator:schema error: no such table: pet
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT DISTINCT s.LName FROM student s JOIN has_pet AS hp ON s.StuID = hp.StuID JOIN Pets AS p ON hp.PetID = p.PetID WHERE p.pet_age = 3 AND p.PetType = 'cat' ORDER BY s.LName DESC LIMIT 1;
+Gold SQL:      SELECT T1.lname FROM student AS T1 JOIN has_pet AS T2 ON T1.stuid  =  T2.stuid JOIN pets AS T3 ON T3.petid  =  T2.petid WHERE T3.pet_age  =  3 AND T3.pettype  =  'cat'
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=1, llm=0
+------------------------------------------------------------------------
+[86/100] Database: pets_1
+Question: Find the average age of students who do not have any pet .
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT AVG(s.Age) FROM Student s LEFT JOIN Has_Pet AS h ON s.StuID = h.StuID WHERE h.StuID IS NULL;
+Gold SQL:      select avg(age) from student where stuid not in (select stuid from has_pet)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[87/100] Database: pets_1
+Question: What is the average age for all students who do not own any pets ?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:semantic mismatch: The question asks for entity-level absence, but the SQL does not exclude the related item at the entity identity level.
+Predicted SQL: SELECT AVG(s.Age) FROM Student s LEFT JOIN Has_Pet AS h ON s.StuID = h.StuID WHERE h.StuID IS NULL;
+Gold SQL:      select avg(age) from student where stuid not in (select stuid from has_pet)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[88/100] Database: car_1
+Question: How many continents are there?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(DISTINCT c.Continent) FROM continents c;
+Gold SQL:      SELECT count(*) FROM CONTINENTS;
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[89/100] Database: car_1
+Question: What is the number of continents?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(DISTINCT c.Continent) FROM continents c;
+Gold SQL:      SELECT count(*) FROM CONTINENTS;
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[90/100] Database: car_1
+Question: How many countries does each continent have? List the continent id, continent name and the number of countries.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - TARGET references unknown column 'CONTINENTS.CountryName'. Table 'continents' does not contain column 'CountryName'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question. | - TARGET references unknown column 'CONTINENTS.CountryName'. Table 'continents' does not contain column 'CountryName'.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question. | - TARGET references unknown column 'CONTINENTS.CountryName'. Table 'continents' does not contain column 'CountryName'.
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.continent_id
+Predicted SQL: SELECT c.continent_id, c.continent_name, COUNT(DISTINCT co.CountryId) AS country_count FROM continents c JOIN countries co ON c.continent_id = co.continent_id GROUP BY c.continent_id, c.continent_name ORDER BY country_count DESC NULLS LAST;
+Gold SQL:      SELECT T1.ContId ,  T1.Continent ,  count(*) FROM CONTINENTS AS T1 JOIN COUNTRIES AS T2 ON T1.ContId  =  T2.Continent GROUP BY T1.ContId;
+--> Result: FAILED (Prediction execution error: no such column: c.continent_id)
+------------------------------------------------------------------------
+[91/100] Database: car_1
+Question: For each continent, list its id, name, and how many countries it has?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - Semantic coverage failure: question explicitly requests COUNT for each/per 'continent', but GROUP is NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT c.ContId, c.Continent, COUNT(DISTINCT co.CountryId) AS country_count FROM continents c JOIN countries co ON c.Continent = co.Continent GROUP BY c.ContId, c.Continent ORDER BY c.Continent NULLS LAST;
+Gold SQL:      SELECT T1.ContId ,  T1.Continent ,  count(*) FROM CONTINENTS AS T1 JOIN COUNTRIES AS T2 ON T1.ContId  =  T2.Continent GROUP BY T1.ContId;
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[92/100] Database: car_1
+Question: How many countries are listed?
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: restored explicit COUNT
+Predicted SQL: SELECT COUNT(DISTINCT c.CountryId) FROM countries c;
+Gold SQL:      SELECT count(*) FROM COUNTRIES;
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[93/100] Database: car_1
+Question: How many countries exist?
+Predicted SQL: SELECT COUNT(DISTINCT countries.CountryId) FROM countries;
+Gold SQL:      SELECT count(*) FROM COUNTRIES;
+--> Result: SUCCESS (EX Match)
+------------------------------------------------------------------------
+[94/100] Database: car_1
+Question: How many models does each car maker produce? List maker full name, id and the number.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests COUNT for each/per 'car', but GROUP is NONE.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request.
+Predicted SQL: SELECT car_makers.FullName, car_makers.Id, COUNT(model_list.Model) AS model_count FROM car_makers JOIN model_list ON car_makers.Id = model_list.Maker GROUP BY car_makers.FullName, car_makers.Id ORDER BY model_count DESC;
+Gold SQL:      SELECT T1.FullName ,  T1.Id ,  count(*) FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker GROUP BY T1.Id;
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[95/100] Database: car_1
+Question: What is the full name of each car maker, along with its id and how many models it produces?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests COUNT for each/per 'car', but GROUP is NONE.
+WARNING:sql_p_work.orchestrator:Applied deterministic plan enforcement: normalized explicit grouping
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - HAVING is present without a matching grouping or aggregate request. | - ORDER is present without an ordering request in the question.
+Predicted SQL: SELECT car_makers.FullName, car_makers.Id, COUNT(model_list.Model) AS ModelCount FROM car_makers JOIN model_list ON car_makers.Id = model_list.Maker GROUP BY car_makers.FullName, car_makers.Id ORDER BY car_makers.FullName NULLS LAST;
+Gold SQL:      SELECT T1.FullName ,  T1.Id ,  count(*) FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker GROUP BY T1.Id;
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[96/100] Database: car_1
+Question: Which model of the car has the minimum horsepower?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - Semantic coverage failure: question explicitly requests MIN, but TARGET does not contain MIN(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - Semantic coverage failure: question explicitly requests MIN, but TARGET does not contain MIN(...).
+WARNING:sql_p_work.orchestrator:schema error: no such column: c.Model
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT cn.Model FROM cars_data c JOIN car_names cn ON c.Id = cn.MakeId ORDER BY c.Horsepower ASC LIMIT 1;
+Gold SQL:      SELECT T1.Model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id ORDER BY T2.horsepower ASC LIMIT 1;
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=1, llm=0
+------------------------------------------------------------------------
+[97/100] Database: car_1
+Question: What is the model of the car with the smallest amount of horsepower?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'cars_data.Model'. Table 'cars_data' does not contain column 'Model'.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - TARGET references unknown column 'cars_data.Model'. Table 'cars_data' does not contain column 'Model'. | - ORDER references unknown column 'cars_data.Model'. Table 'cars_data' does not contain column 'Model'.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - TARGET references unknown column 'cars_data.Model'. Table 'cars_data' does not contain column 'Model'. | - ORDER references unknown column 'cars_data.Model'. Table 'cars_data' does not contain column 'Model'.
+WARNING:sql_p_work.orchestrator:schema error: no such column: cars_data.Model
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT cn.Model FROM cars_data JOIN car_names cn ON cars_data.Id = cn.MakeId GROUP BY cn.Model;
+Gold SQL:      SELECT T1.Model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id ORDER BY T2.horsepower ASC LIMIT 1;
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+[98/100] Database: car_1
+Question: Find the model of the car whose weight is below the average weight.
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - Simple TARGET values must be qualified as table.column references. | - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 2 repair(s): - ORDER is present without an ordering request in the question. | - Simple TARGET values must be qualified as table.column references. | - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+Predicted SQL: SELECT car_names.Model FROM car_names JOIN cars_data ON car_names.MakeId = cars_data.Id WHERE cars_data.Weight < (SELECT AVG(cars_data.Weight) FROM cars_data) ORDER BY car_names.Model NULLS LAST;
+Gold SQL:      SELECT T1.model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id WHERE T2.Weight  <  (SELECT avg(Weight) FROM CARS_DATA)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=2, deterministic=0, llm=0
+------------------------------------------------------------------------
+[99/100] Database: car_1
+Question: What is the model for the car with a weight smaller than the average?
+WARNING:sql_p_work.orchestrator:Invalid logical plan. Repairing plan: - ORDER is present without an ordering request in the question. | - TARGET references unknown column 'cars_data.Model'. Table 'cars_data' does not contain column 'Model'. | - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:Logical-plan repair returned unchanged normalized plan.
+WARNING:sql_p_work.orchestrator:Logical plan remains invalid after 1 repair(s): - ORDER is present without an ordering request in the question. | - TARGET references unknown column 'cars_data.Model'. Table 'cars_data' does not contain column 'Model'. | - Semantic coverage failure: question explicitly requests AVG, but TARGET does not contain AVG(...).
+WARNING:sql_p_work.orchestrator:schema error: no such column: cars_data.Model
+WARNING:sql_p_work.orchestrator:Applied deterministic schema repair.
+Predicted SQL: SELECT cn.Model FROM cars_data JOIN car_names cn ON cars_data.Id = cn.MakeId WHERE cars_data.Weight < (SELECT AVG(cars_data.Weight) FROM cars_data) ORDER BY cars_data.Weight ASC;
+Gold SQL:      SELECT T1.model FROM CAR_NAMES AS T1 JOIN CARS_DATA AS T2 ON T1.MakeId  =  T2.Id WHERE T2.Weight  <  (SELECT avg(Weight) FROM CARS_DATA)
+--> Result: SUCCESS (EX Match)
+    Repair path: plan=1, deterministic=1, llm=0
+------------------------------------------------------------------------
+[100/100] Database: car_1
+Question: Find the name of the makers that produced some cars in the year of 1970?
+Predicted SQL: SELECT DISTINCT car_makers.Maker FROM car_makers JOIN car_names ON car_makers.Id = car_names.Make JOIN cars_data ON car_names.MakeId = cars_data.Id WHERE cars_data.Year = 1970;
+Gold SQL:      SELECT DISTINCT T1.Maker FROM CAR_MAKERS AS T1 JOIN MODEL_LIST AS T2 ON T1.Id  =  T2.Maker JOIN CAR_NAMES AS T3 ON T2.model  =  T3.model JOIN CARS_DATA AS T4 ON T3.MakeId  =  T4.id WHERE T4.year  =  '1970';
+--> Result: FAILED (Mismatch in query result set.)
+------------------------------------------------------------------------
+
+============================================================
+ Evaluation Benchmark Complete
+============================================================
+ Evaluated Queries:       100
+ Execution Matches:       60
+ Execution Accuracy:      60.00%
+ First-Pass Successes:    52 (52.00%)
+ Repaired Successes:      8 (8.00%)
+ Deterministic Repair Successes: 8
+ LLM Repair Successes:   0
+ Empty Predictions:       0
+ Runtime Failures:        9
+ Column Width Mismatches: 7
+ Missing DBs Skipped:     0
+------------------------------------------------------------
+ Valid Final Plans:       45 (45.00%)
+ Queries with Plan Repair: 61
+ Invalid Final Plans:     55
+============================================================
+

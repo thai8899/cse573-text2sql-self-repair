@@ -25,3 +25,21 @@ env/
 venv/
 .vscode/
 .idea/
+
+# LaTeX build artifacts
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.fdb_latexmk
+report/*.fls
+report/*.log
+report/*.out
+report/*.toc
+report/*.synctex.gz
+report/main.pdf
+results/figures/*.png
+logs/
+
+# Local Spider dataset symlinks
+spider
+spider_db

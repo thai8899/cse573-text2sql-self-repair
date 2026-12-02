@@ -1,0 +1,61 @@
+\section{Introduction}
+\label{sec:intro}
+
+Text-to-SQL systems translate a natural-language question into an executable SQL
+query over a relational database. Code-specialized language models now generate
+plausible SQL in a single forward pass, but a plausible query is not necessarily
+a correct one. In our own early runs, three failure modes kept recurring.
+\emph{Schema hallucination}: the model names a table or column that does not
+exist (for example \texttt{station} instead of \texttt{stadium}).
+\emph{Semantic error}: the query executes but encodes the wrong logic, such as
+requiring one row to satisfy two mutually exclusive conditions.
+\emph{No recovery}: a single-shot generator has no way to notice and correct
+either kind of error.
+
+This project started from the hypothesis in our proposal: separating
+\emph{what} a question means from \emph{how} SQL expresses it, through an
+intermediate logical representation inspired by tuple relational
+calculus~\cite{codd1972relational}, and closing the loop with execution feedback,
+should make Text-to-SQL more reliable. We built a modular pipeline in which each
+component can be switched on or off, and evaluated it on the Spider~1.0
+development set~\cite{yu2018spider}.
+
+The experiments did not support every part of that hypothesis. Execution
+feedback and targeted repair helped substantially. An explicit planner did not
+improve final accuracy on the full development set. Its value depended heavily
+on the plan representation: our original textual representation reduced
+accuracy, and a structured JSON representation recovered most of that loss.
+We report this negative and nuanced finding as a central result.
+
+\subsection{Research questions}
+\label{sec:rqs}
+
+\begin{description}[leftmargin=2.6em,style=nextline]
+  \item[RQ1] Does question-aware schema grounding improve Text-to-SQL
+  reliability relative to single-shot SQL generation?
+  \item[RQ2] Does an explicit intermediate logical representation improve
+  reasoning and downstream SQL accuracy, and how does the representation format
+  affect this?
+  \item[RQ3] Can execution feedback and targeted repair recover failures more
+  effectively than relying only on first-pass generation?
+\end{description}
+
+\subsection{Contributions}
+
+\begin{itemize}[leftmargin=1.4em]
+  \item A modular failure-aware pipeline (\cref{sec:architecture,sec:repair}):
+  SQLite schema introspection with question-matched value grounding,
+  SQLCoder-7B-2 generation, read-only execution verification, deterministic
+  schema and semantic repair, and bounded LLM repair. Every component is
+  switchable through one experiment configuration.
+  \item A TRC-inspired ten-field planning layer with normalization, enforcement
+  and two-level validation, in textual and JSON forms (\cref{sec:planning}),
+  and an analysis showing that \emph{structural validity is not semantic
+  faithfulness}.
+  \item A controlled eight-configuration ablation on the first 100 Spider dev
+  questions, and a full 1{,}034-question comparison of the two strongest
+  configurations (\cref{sec:results}).
+  \item A reproducible repository with documented environment setup, resumable
+  evaluation, verified result summaries, and scripts that generate every figure
+  and results table in this report from those summaries.
+\end{itemize}

@@ -1,0 +1,26 @@
+\begin{abstract}
+Single-shot Text-to-SQL generation with large language models can reference
+tables or columns that do not exist, produce queries that execute but answer a
+different question, and offers no mechanism to recover once a query fails. We
+present a modular, failure-aware Text-to-SQL pipeline built on
+SQLCoder-7B-2~\cite{defog2024sqlcoder}. The pipeline serializes the database
+schema with keys and question-matched cell values, generates SQL, executes every
+candidate against SQLite, applies deterministic schema and semantic repairs
+when database or question evidence proves a correction, and otherwise falls
+back to at most three constrained LLM repair attempts. We also study an
+optional intermediate logical planner (Qwen2.5-1.5B-Instruct~\cite{qwen2025qwen25})
+that emits a ten-field, TRC-inspired plan, first as labelled text (``E-TRC'') and
+then, after instructor feedback, as structured JSON. On the full Spider~1.0
+development set (1{,}034 questions)~\cite{yu2018spider}, the final configuration
+without a planner reaches 61.90\% execution accuracy (640/1{,}034), compared with
+57.83\% (598/1{,}034) for the JSON-planner pipeline. Of its 640 correct answers,
+583 were correct on the first pass and 57 required at least one repair step.
+A controlled 100-question ablation shows that value grounding helped
+(41\%$\rightarrow$47\%), that the textual planner hurt (47\%$\rightarrow$39\%),
+that JSON recovered most of that loss (39\%$\rightarrow$46\%, with plan validity
+rising from 45\% to 59\%), and that deterministic processing gave the largest
+gain (39\%$\rightarrow$60\%). Our results suggest that reliability came mainly
+from grounding, execution feedback and targeted repair. A separate planner was
+highly sensitive to its representation, and even the improved JSON planner did
+not outperform the simpler pipeline on the full development set.
+\end{abstract}

@@ -1,0 +1,17 @@
+\begin{tabular}{lrr}
+\toprule
+Metric & E\_JSON & E\_NO\_PLAN \\
+\midrule
+Evaluated questions & 1034 & 1034 \\
+Execution matches & 598 & 640 \\
+Execution accuracy (\%) & 57.83 & 61.90 \\
+First-pass successes (\% of 1,034) & 511 (49.42) & 583 (56.38) \\
+Unique successes after repair (\%) & 87 (8.41) & 57 (5.51) \\
+\quad involving deterministic repair$^\dagger$ & 29 & 38 \\
+\quad involving LLM repair$^\dagger$ & 62 & 22 \\
+Runtime failures & 137 & 54 \\
+Column-width mismatches & 80 & 97 \\
+Valid final plans & 595 (57.54\%) & -- \\
+Queries with plan repair & 503 & -- \\
+\bottomrule
+\end{tabular}

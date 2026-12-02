@@ -1,0 +1,150 @@
+\section{System Architecture}
+\label{sec:architecture}
+
+\Cref{fig:architecture} shows the final architecture, \mode{E\_NO\_PLAN}. One
+orchestrator (\texttt{sql\_p\_work/orchestrator.py}) runs every configuration.
+A frozen configuration object (\texttt{experiment\_config.py}) switches six
+components on or off: value grounding, the planner, projection control,
+deterministic schema repair, deterministic semantic repair and LLM repair
+(\cref{tab:configs}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=10mm, inner sep=3pt,
+              text width=27mm, font=\small, fill=white},
+  dec/.style={draw, diamond, aspect=2.4, align=center, font=\small,
+              inner sep=0.5pt, fill=white},
+  opt/.style={box, dashed, draw=gray, text=gray!60!black},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\footnotesize}
+]
+% row 1: generation
+\node[box] (q)  at (0,0)    {Question +\\SQLite database};
+\node[box] (g)  at (3.75,0)  {Schema grounding\\{\footnotesize schema, keys, values}};
+\node[box] (s)  at (7.5,0)  {SQLCoder-7B-2\\{\footnotesize greedy generation}};
+\node[box] (n)  at (11.25,0) {Pre-verification\\normalization};
+\node[opt] (p)  at (7.5,1.7) {Planner (Qwen2.5)\\{\footnotesize planner modes only}};
+% row 2: verification
+\node[dec] (x)   at (11.25,-2.1) {Executes?};
+\node[dec] (sem) at (7.5,-2.1)  {Semantic\\checks pass?};
+\node[box, fill=gray!12] (out) at (3.75,-2.1) {Final SQL\\(status: success)};
+% row 3: repair
+\node[box] (dr)  at (9.9,-4.4) {Deterministic\\repair};
+\node[box] (llm) at (5.6,-4.4) {Bounded LLM repair\\{\footnotesize $\le$3 SQLCoder calls}};
+\node[box, text width=24mm] (fail) at (1.2,-4.4) {Last/protected SQL\\(status: failed)};
+
+\draw[arr] (q) -- (g);
+\draw[arr] (g) -- (s);
+\draw[arr] (s) -- (n);
+\draw[arr, dashed, gray] (g.north) |- (p.west);
+\draw[arr, dashed, gray] (p) -- (s);
+\draw[arr] (n) -- (x);
+\draw[arr] (x) -- node[lbl, above] {yes} (sem);
+\draw[arr] (sem) -- node[lbl, above] {yes} (out);
+\draw[arr] (x.south) -- node[lbl, right, pos=0.35] {no} (dr.north east);
+\draw[arr] (sem.south) -- node[lbl, left, pos=0.35] {no} (dr.north west);
+\draw[arr] (dr) -- node[lbl, below, align=center] {no proven\\fix} (llm);
+\draw[arr] (llm) -- node[lbl, below, align=center] {budget\\used} (fail);
+% feedback bus: every new candidate is verified again
+\draw[arr] (dr.east) -- (13.3,-4.4) |- node[lbl, right, pos=0.25, align=left] {new\\candidate} (x.east);
+\draw[thick] (llm.south) -- (5.6,-5.4) -| (13.3,-4.4);
+\end{tikzpicture}
+\caption{Final failure-aware architecture (\mode{E\_NO\_PLAN}). Every candidate
+is executed. Deterministic repair is tried when SQLite or a semantic check reports
+a problem, and bounded LLM repair is used only when no deterministic fix
+applies. The dashed planner is used only in the planner configurations; the
+final system omits it. If the LLM budget is exhausted, the last candidate (or an
+earlier deterministic candidate that was protected) is returned with status
+\emph{failed}.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Schema grounding}
+\label{sec:grounding}
+
+SQLCoder should not have to guess identifiers. The \texttt{SchemaLinker}
+introspects each SQLite database directly. It reads table names from
+\texttt{sqlite\_master}, columns, declared types, primary keys and
+\texttt{NOT NULL} flags from \texttt{PRAGMA table\_info}, and foreign keys from
+\texttt{PRAGMA foreign\_key\_list}. It then serializes the full schema as a list
+of \texttt{TABLE} blocks followed by a \texttt{FOREIGN KEYS} block.
+
+\emph{Question-aware value grounding} appends a block of database values that
+match the question. Question tokens of at least three characters that are not
+stop-words become search terms. For every text-typed column the linker first
+looks for exact substring matches (case-insensitive \texttt{LIKE}, at most five
+values). If none are found, and the column has at most 80 distinct values, it
+scores each value with a string-similarity measure (the larger of a
+\texttt{difflib} ratio and a common-prefix ratio, threshold 0.72) and keeps the
+best three. For the question ``\textit{\dots singers from France}'' this adds a
+line such as \texttt{singer.Country: 'France'}. Matching values tell the model
+both the literal to use and the column that holds it.
+
+Two points matter for interpreting RQ1. First, grounding in this implementation
+\emph{does not prune or select tables}. Every configuration sees the complete
+schema with keys. (Our proposal planned BM25 and embedding-based table pruning;
+we did not implement it.) Second, configuration A uses the same serializer with
+an empty question, so it receives the full schema but no matched values. The
+A$\rightarrow$B comparison therefore isolates question-conditioned value
+grounding.
+
+The linker also provides services that repair relies on: identifier matching that
+ignores case and underscores (so \texttt{pet\_id} matches \texttt{PetID}),
+lookup of all tables that own a given column name, a foreign-key graph with
+shortest-path search, and schema-error context for repair prompts.
+
+\subsection{SQL generation}
+\label{sec:generation}
+
+SQLCoder-7B-2 runs in float16 with greedy decoding (\texttt{do\_sample=False},
+\texttt{num\_beams=1}, at most 250 new tokens). The model card recommends beam
+search with four beams~\cite{defog2024sqlcoder}; we used greedy decoding for all
+configurations so that runs are deterministic and cheaper. The prompt contains
+rules (use only exact identifiers, join through the schema, avoid unrelated
+joins and filters, implement ``both'' as a shared entity rather than
+\texttt{IN}, use anti-joins for exclusion, SQLite syntax only), followed by the
+schema, the logical plan (empty when no planner is used) and the question. The
+output is cleaned by taking the first fenced or \texttt{SELECT}/\texttt{WITH}
+statement and truncating at the first semicolon. It is then sanitized for SQLite
+(\texttt{ILIKE}$\rightarrow$\texttt{LIKE}, PostgreSQL \texttt{::} casts to
+\texttt{CAST}, a few spacing fixes). These clean-up steps are part of generation
+in every configuration. When a plan is present, the output projection is also
+aligned with the plan's concrete \texttt{TARGET} list.
+
+\subsection{Pre-verification normalization}
+\label{sec:prenorm}
+
+In configurations with projection control (D, E, E\_JSON, E\_NO\_PLAN), every
+candidate is normalized before it is executed. Two kinds of normalization run.
+\emph{Identifier normalization} rewrites qualified and unqualified column
+references to the exact schema spelling, using the case- and
+underscore-insensitive match above, plus a few conservative same-table mappings.
+\emph{Projection control} works on the sqlglot~\cite{sqlglot} syntax tree. It
+enforces a concrete plan \texttt{TARGET} when one exists, removes a ranking
+helper aggregate from the \texttt{SELECT} list when the question does not ask for
+it (and rewrites an \texttt{ORDER BY} alias that pointed to it), reorders
+group-key and aggregate columns to follow the question, and adds
+\texttt{DISTINCT} when an entity listing goes through a one-to-many join.
+Because these steps run before the first execution, the orchestrator does not
+count them as repairs, and their effect appears in the \emph{first-pass} column.
+
+\subsection{Execution verification}
+\label{sec:verification}
+
+The verifier opens the database read-only (\texttt{mode=ro}) and executes the
+candidate. SQLite errors are classified as \emph{schema} (\texttt{no such
+table}, \texttt{no such column}, ambiguous column), \emph{syntax},
+\emph{aggregate misuse}, or other \emph{execution} errors. This class decides
+which repairs apply. Empty results are not treated as errors.
+
+An executable candidate then goes through semantic checks. The deterministic
+detector looks for four patterns: ``both'' questions implemented with
+\texttt{IN(a, b)}; mutually exclusive bounds on one row when the question
+describes two populations; entity-level negation implemented as a row-level
+inequality; and one domain-specific unnecessary join. The sqlglot-based AST
+verifier adds high-confidence checks for shared-population questions with
+contradictory conditions, ``for each'' aggregates without \texttt{GROUP BY},
+``either \dots or'' questions without an alternative construct, and negation
+without an anti-join structure. A candidate is accepted when it executes and
+neither checker reports a problem.
