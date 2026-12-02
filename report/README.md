@@ -42,6 +42,5 @@ python scripts/make_figures.py     # from the repository root
 
 ## Before submission
 
-* Fill in the team contribution statement in `sections/14_contributions.tex`.
 * If the instructor provides a template or page limit, move the section files
   into that template; the content does not depend on this preamble.
