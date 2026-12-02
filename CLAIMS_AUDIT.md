@@ -37,7 +37,7 @@ Evidence keys:
 | **New:** semantic repair rules applied (E_NO_PLAN both 14, population 4, entity_negation 3, correlated_alias 2; E_JSON both 16, entity_negation 5, population 2, ranking 1) | REPO-LOG (captured warnings, all questions) | §9 | High. |
 | +42 queries, +4.06 pp | 42/1034 = 4.062% | §8.1, README | High. No significance test, stated. |
 | Historical checkpoint 613/1,034 = 59.28%; final is +27, **+2.61 pp** | TEAM | §8.1, README | Corrected: the spec said +2.62 pp (difference of the rounded percentages); the exact value is 27/1034 = 2.611 pp. Its log is not in the repository (not among the 13 uploaded). |
-| Earlier version 560/1,034 = 54.16% | REPO-LOG `eval_spider_1034_v3.log` | §8.1, §9 | High. |
+| Earlier version 560/1,034 = 54.16% | REPO-LOG `results/archive/eval_spider_1034_v3.log` | §8.1, §9 | High. |
 | 350 of 474 failures in the v3 log were wrong-result | REPO-LOG (grep counts) | §9 | High; older pipeline version, stated. |
 | E_NO_PLAN chunks 0–546, 547–746, 747–946, 947–1033; no overlap, nothing missing | REPO-LOG; `analyze_log.py` (covered=1034, duplicates=0); every record's (db_id, question) equals `final_1034_E_JSON.log` at the same index (1034/1034) | §7.2, README | High. Chunks 2–4 print `Sample Range`; chunk 1 has none and its range is inferred from record numbers starting at 0 (the run header says 1034 samples). |
 | Chunk 1 was interrupted after 547 records with no summary | REPO-LOG `final_E_NO_PLAN_000_546.log` (547 complete records, no summary block) | §7.2, README, raw_logs README | High. Corrects the earlier README wording that implied a planned 0–546 chunk. |
@@ -54,7 +54,7 @@ Evidence keys:
 | C→D +21 = +13 first-pass + 8 repaired | REPO-LOG counts + SRC (projection control is not counted as repair) | §8.2 | High. |
 | D→E first-pass fell 52→46 | REPO-LOG, per-question comparison of `final_100_D.log` and `final_100_E.log` | §8.2 | **Upgraded from hypothesis.** 6 D first-pass successes became LLM-only "repaired" in E: 2 with identical final SQL, 2 differing only by a dropped `AS`, 2 with an unnecessary join removed from an already-correct query. E fixed 2 questions D failed and lost none. |
 | Ablation isolation fix; A/B/C/C_JSON had 0 repaired/det/LLM on a 20-question check | TEAM; SRC shows every semantic-repair call gated on `use_deterministic_semantic_repair`; REPO-LOG: the final first-100 logs of A, B, C, C_JSON show 0 repaired, 0 det., 0 LLM | §7.2 | High that the final runs were isolated. The 20-question check itself has no log in the repository. |
-| 20-question plan study: 0%/65%, 90%/50%, 50%/50%, 65%/55% | TEAM; REPO-LOG `checkpoint_results.txt` (13/20 = 65%) and `normalizer_results.txt` (10/20 = 50%) | Tab. 1, §5.2 | EX values 65% and 50% confirmed by repo files; validity figures and the 55% stage are TEAM only. |
+| 20-question plan study: 0%/65%, 90%/50%, 50%/50%, 65%/55% | TEAM; REPO-LOG `results/archive/checkpoint_results.txt` (13/20 = 65%) and `results/archive/normalizer_results.txt` (10/20 = 50%) | Tab. 1, §5.2 | EX values 65% and 50% confirmed by repo files; validity figures and the 55% stage are TEAM only. |
 
 ## Implementation claims
 
@@ -82,7 +82,7 @@ Evidence keys:
 | SFT and DPO not implemented | SRC (no training code in repo) | §5.3, §13, README | High |
 | E-TRC is TRC-inspired, not formal TRC | SRC (ten labelled fields) | §5.1 | High |
 | `python run_eval.py` runs mode E | SRC `run_eval.py` `__main__` | README | High |
-| Runs used one A100 on Sol | SRC `submit_full_eval.sh` (`--gres=gpu:a100:1`) + TEAM | §7.2 | Medium-high |
+| Runs used one A100 on Sol | SRC `legacy/submit_full_eval.sh` (`--gres=gpu:a100:1`) + TEAM | §7.2 | Medium-high |
 | Tested versions: Python 3.10.21, torch 2.13.0, transformers 5.17.0, accelerate 1.15.0, sentencepiece 0.2.2, sqlglot 30.20.0 | `environment.yml`, `requirements-freeze-sol.txt` | §7.2, README | High |
 
 ## External claims

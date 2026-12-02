@@ -46,5 +46,5 @@ the log's summary block and a recount from the log's per-question records.
 per-question failure categories and the semantic repair reasons.
 
 Historical, non-controlled reference points (not in the CSVs):
-* `eval_spider_1034_v3.log` (repository root): earlier pipeline version, 560/1,034 = 54.16%.
+* `results/archive/eval_spider_1034_v3.log`: earlier pipeline version, 560/1,034 = 54.16%.
 * A later development checkpoint reached 613/1,034 = 59.28% (log not in the repository).
