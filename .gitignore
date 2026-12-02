@@ -39,3 +39,7 @@ report/*.synctex.gz
 report/main.pdf
 results/figures/*.png
 logs/
+
+# Local Spider dataset symlinks
+spider
+spider_db
